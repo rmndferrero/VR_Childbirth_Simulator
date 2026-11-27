@@ -33,6 +33,7 @@ public class TablePrepManager : MonoBehaviour
     [Header("State")]
     public bool isTablePrepActive = false;
     public bool isTablePrepCompleted = false;
+    private int confirmAttemptCount = 0;
 
     [Header("Mayo Stand Sterile Field State")]
     [Tooltip("Must be true (Mayo Stand draped with sterile linen) before any surgical instrument can be placed.")]
@@ -127,6 +128,7 @@ public class TablePrepManager : MonoBehaviour
     {
         isTablePrepActive = true;
         isTablePrepCompleted = false;
+        confirmAttemptCount = 0;
 
         CacheSlots();
 
@@ -281,6 +283,8 @@ public class TablePrepManager : MonoBehaviour
             return;
         }
 
+        confirmAttemptCount++;
+
         // 2. Check each slot for correct instrument assignment
         int correctCount = 0;
         List<TablePrepSlot> wrongSlots = new List<TablePrepSlot>();
@@ -325,27 +329,23 @@ public class TablePrepManager : MonoBehaviour
         else
         {
             PlaySound(wrongSlotClip);
-            var wrongDescriptions = new List<string>();
-            int maxListed = Mathf.Min(3, wrongSlots.Count);
-            for (int i = 0; i < maxListed; i++)
+            var misplacedNames = new List<string>();
+            for (int i = 0; i < wrongSlots.Count; i++)
             {
                 var ws = wrongSlots[i];
                 if (ws == null) continue;
-                string expected = ws.assignedTool != null
-                    ? VRDemoGameManager.NormalizeToolDisplayName(ws.assignedTool.toolID)
-                    : (!string.IsNullOrEmpty(ws.assignedToolID) ? VRDemoGameManager.NormalizeToolDisplayName(ws.assignedToolID) : $"Slot {ws.slotNumber}");
                 string actual = ws.currentPlacedTool != null
                     ? VRDemoGameManager.NormalizeToolDisplayName(ws.currentPlacedTool.toolID)
-                    : "Instrument";
-                wrongDescriptions.Add($"Slot {ws.slotNumber}: placed {actual} instead of {expected}");
+                    : $"Slot {ws.slotNumber}";
+                if (!misplacedNames.Contains(actual))
+                {
+                    misplacedNames.Add(actual);
+                }
             }
-            if (wrongSlots.Count > maxListed)
-            {
-                wrongDescriptions.Add($"and {wrongSlots.Count - maxListed} more misplaced");
-            }
-            string detailReason = wrongDescriptions.Count > 0
-                ? string.Join("; ", wrongDescriptions)
-                : $"Incorrect Mayo Table Setup: {wrongSlots.Count} instruments misplaced on the tray.";
+            string misplacedList = misplacedNames.Count > 0
+                ? string.Join(", ", misplacedNames)
+                : $"{wrongSlots.Count} instrument(s)";
+            string detailReason = $"Try {confirmAttemptCount}: {correctCount}/{slots.Count} in order — misplaced {misplacedList}";
             RecordMistake(detailReason);
 
             if (VRHeadsetVisualFeedback.Instance != null)
@@ -407,8 +407,13 @@ public class TablePrepManager : MonoBehaviour
         isTablePrepCompleted = true;
         isTablePrepActive = false;
 
+        int totalSlots = slots != null && slots.Count > 0 ? slots.Count : 6;
+        int finalTry = Mathf.Max(1, confirmAttemptCount);
         Debug.Log("[TablePrepManager] Step 7 completed: all Mayo table instruments verified.");
-        EvaluationLogger.Instance.LogCorrect("Mayo table setup confirmed", MatrixCriterion.Technique);
+        EvaluationLogger.Instance.LogCorrect(
+            "Mayo table setup confirmed",
+            MatrixCriterion.Technique,
+            $"Try {finalTry}: {totalSlots}/{totalSlots} tools completed");
 
         OnTablePrepCompleted?.Invoke();
 

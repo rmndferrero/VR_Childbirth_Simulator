@@ -127,15 +127,24 @@ public static class DecisionMatrixEvaluator
                     hasSevere = cellMistakes.Any(m => m.severity == MistakeSeverity.Severe)
                 };
 
-                bool useCommunication = criterion == MatrixCriterion.Communication
-                                        && step == config.communicationStep
-                                        && communicationScore.HasValue;
-                if (useCommunication)
+                bool isCommStepCell = criterion == MatrixCriterion.Communication
+                                      && step == config.communicationStep
+                                      && (config.applicable[step - 1, c] || communicationScore.HasValue);
+                if (isCommStepCell && communicationScore.HasValue)
                 {
                     cell.applicable = true;
                     cell.usesCommunicationScore = true;
                     cell.score = Clamp(communicationScore.Value, 0f, 100f);
                     cell.totalDeduction = 100f - cell.score;
+                }
+                else if (isCommStepCell)
+                {
+                    // Step 1 briefing was skipped or unsubmitted -> Needs CI Review (0).
+                    cell.applicable = true;
+                    cell.usesCommunicationScore = true;
+                    cell.score = 0f;
+                    cell.totalDeduction = 100f;
+                    cell.hasSevere = true;
                 }
                 else
                 {
@@ -143,7 +152,7 @@ public static class DecisionMatrixEvaluator
                     cell.score = Math.Max(0f, 100f - cell.totalDeduction);
                 }
 
-                foreach (var m in cellMistakes) m.scored = !useCommunication;
+                foreach (var m in cellMistakes) m.scored = !isCommStepCell;
                 result.cells.Add(cell);
             }
         }
@@ -167,11 +176,11 @@ public static class DecisionMatrixEvaluator
             int segments = 4;
             CompetencyLevel level = CompetencyLevel.Optimal;
 
-            if (criterion == MatrixCriterion.Communication && communicationScore.HasValue)
+            if (criterion == MatrixCriterion.Communication && (communicationScore.HasValue || isApplicable))
             {
                 isApplicable = true;
-                pillarScore = Clamp(communicationScore.Value, 0f, 100f);
-                isCritical = pillarScore < config.commSuboptimalThreshold || severeMistakes > 0;
+                pillarScore = communicationScore.HasValue ? Clamp(communicationScore.Value, 0f, 100f) : 0f;
+                isCritical = !communicationScore.HasValue || pillarScore < config.commSuboptimalThreshold || severeMistakes > 0;
                 MapCommunicationStanding(pillarScore, config, out level, out segments);
             }
             else if (isApplicable)

@@ -159,10 +159,8 @@ public class CottonState : MonoBehaviour
         Destroy(gameObject);
     }
 
-    // Decision Matrix classification only: a used/soaked cotton dropped outside the basin is contaminated waste.
-    private ClinicalViolationType MatrixDropType => isUsed || isSoaked
-        ? ClinicalViolationType.Contaminated_Drop_Outside_Basin
-        : ClinicalViolationType.Floor_Drop_Instrument;
+    // All cotton ball drops outside the waste basin map to Moderate sterility rather than Severe instrument drops.
+    private ClinicalViolationType MatrixDropType => ClinicalViolationType.Contaminated_Drop_Outside_Basin;
 
     public void SoakCotton(Material soakedMaterial, AntisepticType type = AntisepticType.Iodine_7_5_Scrub)
     {

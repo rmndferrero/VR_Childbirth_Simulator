@@ -23,12 +23,12 @@ public class PitcherPour : MonoBehaviour
     [Tooltip("Radius around the water stream/hit point where puddles are washed.")]
     public float puddleWashRadius = 0.16f;
 
-    [Header("Step 2 Strict Perineal Wash Validation")]
+    [Header("Strict Water Pour Validation (Steps 2 & 4)")]
     [Tooltip("Bounded trigger zone over the perineum used to strictly validate Step 2 pouring.")]
     public Collider perinealWashZoneCollider;
     [Tooltip("Continuous off-target pouring seconds required before logging Wrong_Washing_Area.")]
-    public float wrongPourDwellThreshold = 0.55f;
-    [Tooltip("Cooldown seconds between consecutive Wrong_Washing_Area penalties.")]
+    public float wrongPourDwellThreshold = 0.75f;
+    [Tooltip("Cooldown seconds between consecutive Wrong_Washing_Area recordings.")]
     public float wrongPourPenaltyCooldown = 2.5f;
 
     private ParticleSystem.EmissionModule emissionModule;
@@ -170,6 +170,7 @@ public class PitcherPour : MonoBehaviour
         processedObjects.Clear();
         bool hitPerinealWashZone = false;
         bool hitWrongMotherArea = false;
+        bool washedAnyPuddleThisFrame = false;
         string wrongAreaName = "";
         Vector3 primaryHitPoint = rayOrigin + rayDir * pourDistance;
         float closestHitDist = float.MaxValue;
@@ -210,6 +211,10 @@ public class PitcherPour : MonoBehaviour
                                                  ?? col.GetComponentInChildren<WashableIodinePuddle>();
                 if (directPuddle != null)
                 {
+                    if (directPuddle.isPuddleActive && !directPuddle.isFullyWashed)
+                    {
+                        washedAnyPuddleThisFrame = true;
+                    }
                     directPuddle.WashWithWater(Time.deltaTime);
                     lastDirectPuddle = directPuddle;
                     hitPerinealWashZone = true;
@@ -229,7 +234,7 @@ public class PitcherPour : MonoBehaviour
             }
         }
 
-        // Step 4 Antiseptic Rinse washes across all Mother_Betadine_Canvas puddles (unchanged behavior)
+        // Step 4 Antiseptic Rinse washes across all active Mother_Betadine_Canvas puddles.
         if (isStep4Rinse)
         {
             bool hitMotherForRinse = hitPerinealWashZone || hitWrongMotherArea;
@@ -255,6 +260,7 @@ public class PitcherPour : MonoBehaviour
                     if (distToHitPoint <= puddleWashRadius || distToRay <= puddleWashRadius || (hitMotherForRinse && distToHitPoint <= puddleWashRadius * 1.5f))
                     {
                         pud.WashWithWater(Time.deltaTime);
+                        washedAnyPuddleThisFrame = true;
                     }
                 }
             }
@@ -262,7 +268,9 @@ public class PitcherPour : MonoBehaviour
 
         if (PerinealCareManager.Instance == null || PerinealCareManager.Instance.cleaningProgressUI == null) return;
 
-        // 1. Step 2: Strict Perineal Wash Zone Only (rejects legs, thighs, abdomen, buttocks outside Perineal_Wash_Zone)
+        float effectiveDwell = Mathf.Max(wrongPourDwellThreshold, 0.70f);
+
+        // 1. Step 2: Progress-based water wash check (pouring without advancing Perineal_Wash_Zone logs Wrong_Washing_Area).
         if (PerinealCareManager.Instance.currentState == PerinealCareState.STATE_2_PRELIMINARY_WATER_WASH)
         {
             if (hitPerinealWashZone)
@@ -270,21 +278,26 @@ public class PitcherPour : MonoBehaviour
                 offTargetPourTimer = 0f;
                 PerinealCareManager.Instance.cleaningProgressUI.ReportWashStep1(Time.deltaTime);
             }
-            else if (hitWrongMotherArea)
+            else
             {
                 offTargetPourTimer += Time.deltaTime;
-                if (offTargetPourTimer >= wrongPourDwellThreshold && Time.time - lastWrongPourPenaltyTime >= wrongPourPenaltyCooldown)
+                if (offTargetPourTimer >= effectiveDwell && Time.time - lastWrongPourPenaltyTime >= wrongPourPenaltyCooldown)
                 {
                     offTargetPourTimer = 0f;
                     lastWrongPourPenaltyTime = Time.time;
 
-                    string areaLabel = FormatOffTargetAreaLabel(wrongAreaName);
+                    string areaLabel = hitWrongMotherArea ? FormatOffTargetAreaLabel(wrongAreaName) : string.Empty;
+                    string detail = !string.IsNullOrEmpty(areaLabel)
+                        ? $"Water Wash (Step 2): Poured onto {areaLabel} instead of perineal wash area"
+                        : "Water Wash (Step 2): Poured outside the perineal wash area";
+                    string warning = !string.IsNullOrEmpty(areaLabel)
+                        ? $"Pour warm water onto the perineal area only (avoid {areaLabel})."
+                        : "Aim the warm water stream directly over the perineal wash area.";
+
                     if (VRDemoGameManager.Instance != null)
                     {
-                        VRDemoGameManager.Instance.RecordViolation(
-                            ClinicalViolationType.Wrong_Washing_Area,
-                            $"Poured water onto {areaLabel} instead of perineum");
-                        VRDemoGameManager.Instance.ShowWarning($"Pour warm water onto the perineal area only (avoid {areaLabel}).");
+                        VRDemoGameManager.Instance.RecordViolation(ClinicalViolationType.Wrong_Washing_Area, detail, showHudWarning: false);
+                        VRDemoGameManager.Instance.ShowWarning(warning);
                     }
                     if (VRHeadsetVisualFeedback.Instance != null)
                     {
@@ -292,15 +305,43 @@ public class PitcherPour : MonoBehaviour
                     }
                 }
             }
-            else
+        }
+        // 2. Step 4: Antiseptic Water Rinse (washes 7.5% Betadine puddles; pouring without advancing rinse logs Wrong_Washing_Area).
+        else if (PerinealCareManager.Instance.currentState == PerinealCareState.STATE_4_ANTISEPTIC_RINSE)
+        {
+            bool rinseOnTarget = washedAnyPuddleThisFrame || hitPerinealWashZone;
+            if (rinseOnTarget)
             {
                 offTargetPourTimer = 0f;
             }
-        }
-        // 2. Step 4: Antiseptic Water Rinse Progress (washes off light-green 7.5% Betadine puddles across canvas — unchanged)
-        else if (PerinealCareManager.Instance.currentState == PerinealCareState.STATE_4_ANTISEPTIC_RINSE)
-        {
-            offTargetPourTimer = 0f;
+            else
+            {
+                offTargetPourTimer += Time.deltaTime;
+                if (offTargetPourTimer >= effectiveDwell && Time.time - lastWrongPourPenaltyTime >= wrongPourPenaltyCooldown)
+                {
+                    offTargetPourTimer = 0f;
+                    lastWrongPourPenaltyTime = Time.time;
+
+                    string areaLabel = hitWrongMotherArea ? FormatOffTargetAreaLabel(wrongAreaName) : string.Empty;
+                    string detail = !string.IsNullOrEmpty(areaLabel)
+                        ? $"Antiseptic Rinse (Step 4): Poured onto {areaLabel} instead of Betadine rinse area"
+                        : "Antiseptic Rinse (Step 4): Poured outside the Betadine rinse area";
+                    string warning = !string.IsNullOrEmpty(areaLabel)
+                        ? $"Aim the rinse water onto the 7.5% Betadine area (avoid {areaLabel})."
+                        : "Aim the rinse water directly over the remaining 7.5% Betadine areas.";
+
+                    if (VRDemoGameManager.Instance != null)
+                    {
+                        VRDemoGameManager.Instance.RecordViolation(ClinicalViolationType.Wrong_Washing_Area, detail, showHudWarning: false);
+                        VRDemoGameManager.Instance.ShowWarning(warning);
+                    }
+                    if (VRHeadsetVisualFeedback.Instance != null)
+                    {
+                        VRHeadsetVisualFeedback.Instance.PlayFeedbackCuesOnly(0.55f, 0.25f);
+                    }
+                }
+            }
+
             if (cachedPuddles != null && cachedPuddles.Count > 0)
             {
                 float totalCleanliness = 0f;

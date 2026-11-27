@@ -538,7 +538,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
             {
                 VRDemoGameManager.Instance.RecordViolation(
                     ClinicalViolationType.Inadequate_Dialogue,
-                    "Inadequate patient communication: Failed to obtain clear informed consent.",
+                    "Incomplete consent statement recorded: essential briefing elements were omitted.",
                     showHudWarning: false);
             }
         }

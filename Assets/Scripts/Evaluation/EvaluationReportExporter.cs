@@ -156,7 +156,7 @@ public static class EvaluationReportExporter
                     c.applicable ? "1" : "0", c.score.ToString("0.0", Inv)));
             sb.AppendLine();
             sb.AppendLine($"matrix_score,{r.matrixScore.ToString("0.0", Inv)}");
-            sb.AppendLine($"legacy_score,{record.finalScore.ToString(Inv)}");
+            sb.AppendLine($"overall_standing,{Csv(r.rating)}");
         }
         return sb.ToString();
     }
@@ -193,9 +193,8 @@ public static class EvaluationReportExporter
         sb.Append($"<div class=\"disclaimer\">{H(EvaluationDisclaimer.Text)}</div>");
 
         sb.Append("<div class=\"cards\">");
-        sb.Append($"<div class=\"card\"><div class=\"muted\">Simulation score (penalty-based)</div><div class=\"big\">{record.finalScore} / 100</div></div>");
-        sb.Append($"<div class=\"card\"><div class=\"muted\">Decision matrix score</div><div class=\"big\">{r.matrixScore.ToString("0.0", Inv)} / 100</div></div>");
-        sb.Append($"<div class=\"card\"><div class=\"muted\">Severe mistakes recorded</div><div class=\"big\">{r.severeCount}</div></div>");
+        sb.Append($"<div class=\"card\"><div class=\"muted\">Overall Session Standing</div><div class=\"big\">{H(r.rating)}</div></div>");
+        sb.Append($"<div class=\"card\"><div class=\"muted\">Severe breaches recorded</div><div class=\"big\">{r.severeCount}</div></div>");
         sb.Append("</div>");
 
         // Matrix grid

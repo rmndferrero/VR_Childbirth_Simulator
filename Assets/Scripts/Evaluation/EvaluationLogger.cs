@@ -181,9 +181,10 @@ public class EvaluationLogger
         CommunicationDebriefData communication,
         IEnumerable<EvaluationEvent> overrideEvents = null)
     {
-        // Serialized debrief fields default to non-null; all-zero indicates Step 1 did not run.
+        // Serialized debrief fields default to non-null; zero scores with no submitted entries indicate Step 1 did not run.
         bool hasComm = communication != null &&
-                       (communication.compositeScore > 0f || communication.professionalismPercent > 0f ||
+                       ((communication.decisionEntries != null && communication.decisionEntries.Count > 0) ||
+                        communication.compositeScore > 0f || communication.professionalismPercent > 0f ||
                         communication.empathyPercent > 0f || communication.clarityPercent > 0f);
         float? comm = hasComm ? communication.compositeScore : (float?)null;
         return DecisionMatrixEvaluator.Evaluate(Matrix.ToConfig(rubric), overrideEvents ?? events, comm);

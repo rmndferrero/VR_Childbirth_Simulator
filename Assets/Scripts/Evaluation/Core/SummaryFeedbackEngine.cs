@@ -138,6 +138,8 @@ public static class SummaryFeedbackEngine
         float e;
         float c;
 
+        bool briefingMissing = false;
+
         if (compositeScore.HasValue)
         {
             comp = Clamp(compositeScore.Value, 0f, 100f);
@@ -155,8 +157,15 @@ public static class SummaryFeedbackEngine
         }
         else
         {
-            comp = p = e = c = 100f;
+            // No Step 1 briefing statement was submitted -> Needs CI Review (CRITICAL).
+            briefingMissing = true;
+            comp = p = e = c = 0f;
         }
+
+        bool hasAbruptGreeting = slots != null && slots.Any(s =>
+            s != null && s.slotIndex == 0 && s.isWeak &&
+            !string.IsNullOrEmpty(s.selectedPhrase) &&
+            s.selectedPhrase.IndexOf("Lie back", StringComparison.OrdinalIgnoreCase) >= 0);
 
         var result = new CommunicationFeedbackResult
         {
@@ -177,9 +186,9 @@ public static class SummaryFeedbackEngine
             result.ruleId = "CM-1";
             result.archetypeTitle = "Exemplary Therapeutic Communication";
             result.rationale =
-                "The recorded statement included clear student nurse role disclosure, two-way patient ID verification, and reassuring sensory preparation.";
+                "The selected phrases included a role introduction, patient identity verification, reassurance, and preparation for the sensations of the procedure.";
             result.pillarCardSummary =
-                "Therapeutic consent statement delivered — clear student nurse role disclosure, two-way patient ID check, and reassuring sensory explanation.";
+                "Exemplary Therapeutic Communication. The selected phrases included a role introduction, patient identity verification, reassurance, and preparation for the sensations of the procedure.";
         }
         else if (comp < 50f)
         {
@@ -188,11 +197,13 @@ public static class SummaryFeedbackEngine
             result.isCritical = true;
             result.archetype = CommunicationArchetype.IncompleteConsentCritical;
             result.ruleId = "CM-2";
-            result.archetypeTitle = "Incomplete Consent Statement";
-            result.rationale =
-                "The recorded consent statement omitted essential role disclosure, patient identity verification, or sensory preparation before care.";
-            result.pillarCardSummary =
-                "CRITICAL: The recorded consent statement omitted essential safety elements. Introduce your role, verify two patient identifiers, and explain sensations.";
+            result.archetypeTitle = "Incomplete Consent Statement — Needs CI Review";
+            result.rationale = briefingMissing
+                ? "No patient briefing statement was recorded in Step 1. Review role introduction, two-way patient ID verification, and sensory preparation with your Clinical Instructor."
+                : "CRITICAL flag: the recorded phrases did not cover a role introduction, patient identity verification, and a procedure explanation. Please review with your CI. This did not stop the run; the student continues to Step 2.";
+            result.pillarCardSummary = briefingMissing
+                ? "CRITICAL flag: no patient briefing statement was recorded in Step 1. Please review role introduction, two-way patient ID verification, and sensory preparation with your CI."
+                : "Incomplete Consent Statement — Needs CI Review. CRITICAL flag: the recorded phrases did not cover a role introduction, patient identity verification, and a procedure explanation. Please review with your CI.";
         }
         else if ((p - e) >= DirectnessOverEmpathyMargin)
         {
@@ -203,22 +214,22 @@ public static class SummaryFeedbackEngine
             result.ruleId = "CM-3";
             result.archetypeTitle = "Clinically Direct, Lower Bedside Empathy";
             result.rationale =
-                "The selected phrases communicated clinical intent directly, but omitted warm reassurance and sensory comfort preparation before perineal contact.";
+                "The selected phrases scored higher on role introduction and procedural explanation, and lower on reassurance and comfort in this run.";
             result.pillarCardSummary =
-                "Clinical steps were stated directly, but warm reassurance and sensory comfort preparation were lower. Pair clarity with empathetic bedside tone.";
+                "Clinically Direct, Lower Bedside Empathy. The selected phrases scored higher on role introduction and procedural explanation, and lower on reassurance and comfort in this run.";
         }
-        else if ((e - p) >= EmpathyOverProtocolMargin || (e - c) >= EmpathyOverClarityMargin)
+        else if (!hasAbruptGreeting && ((e - p) >= EmpathyOverProtocolMargin || (e - c) >= EmpathyOverClarityMargin))
         {
             result.level = CompetencyLevel.Suboptimal;
             result.overallSegments = comp >= 65f ? 3 : 2;
             result.isCritical = false;
             result.archetype = CommunicationArchetype.WarmIncompleteProtocolOrClarity;
             result.ruleId = "CM-4";
-            result.archetypeTitle = "Warm & Courteous, Incomplete Protocol or Clarity";
+            result.archetypeTitle = "Warm & Courteous, Incomplete Protocol or Sensory Clarity";
             result.rationale =
-                "The selected phrases maintained a warm bedside tone, but formal student-nurse role disclosure, wristband verification, or procedural rationale was incomplete.";
+                "The selected phrases scored higher on reassurance and courtesy, and lower on role introduction or on preparing the mother for the sensations of the procedure (warm water wash, touch, sterile drapes).";
             result.pillarCardSummary =
-                "Warm bedside tone was present, but formal student-nurse role disclosure, wristband verification, or procedural rationale was incomplete.";
+                "Warm & Courteous, Incomplete Protocol or Sensory Clarity. The selected phrases scored higher on reassurance and courtesy, and lower on role introduction or sensory preparation.";
         }
         else
         {
@@ -229,9 +240,9 @@ public static class SummaryFeedbackEngine
             result.ruleId = "CM-5";
             result.archetypeTitle = "Acceptable Tone, Incomplete Preparation";
             result.rationale =
-                "General bedside tone was appropriate, with room to strengthen formal role disclosure, two-way patient ID verification, and warm-water sensory preparation.";
+                "The selected phrases lacked complete two-way ID verification or sensory preparation.";
             result.pillarCardSummary =
-                "Appropriate general tone, with room to strengthen two-way patient ID verification and clear warm-water / sterile draping preparation.";
+                "Acceptable Tone, Incomplete Preparation. The selected phrases lacked complete two-way ID verification or sensory preparation.";
         }
 
         result.levelLabel = DecisionMatrixEvaluator.FormatCompetencyLabel(result.level);
@@ -353,61 +364,61 @@ public static class SummaryFeedbackEngine
     private static void ResolveSterilityBranch(CriterionScore pillar, IReadOnlyList<EvaluationEvent> events, int totalCottonDrops, PillarFeedbackCard card)
     {
         int unsterileMayo = CountViolation(events, ViolUnsterileMayo);
+        int floorDrop = CountViolation(events, ViolFloorDrop);
         int contaminatedDrop = CountViolation(events, ViolContaminatedCottonDrop);
         int reusedCotton = CountViolation(events, ViolReusedCotton);
-        int floorDrop = CountViolation(events, ViolFloorDrop);
         int effectiveCottonDrops = Math.Max(totalCottonDrops, contaminatedDrop);
 
-        if (unsterileMayo > 0)
-        {
-            card.isCritical = true;
-            card.triggeredRuleId = "ST-1";
-            card.feedbackText =
-                "CRITICAL: An instrument was placed before the Mayo stand was draped. Establish the sterile drape barrier before arranging instruments.";
-        }
-        else if (contaminatedDrop > 0)
-        {
-            card.isCritical = true;
-            card.triggeredRuleId = "ST-2";
-            card.feedbackText =
-                "CRITICAL: Used or soaked cotton fell outside the waste basin. Discard contaminated cotton directly into the waste receptacle immediately after each stroke.";
-        }
-        else if (pillar.totalMistakes >= 6 || pillar.severeMistakes >= 2)
+        if (pillar.totalMistakes >= 6 || pillar.severeMistakes >= 2)
         {
             card.isCritical = true;
             card.triggeredRuleId = "ST-3";
             card.feedbackText =
-                "Repeated sterile field breaks were recorded across the session. Review instrument grip and cotton disposal with your Clinical Instructor.";
+                "CRITICAL — Needs CI Review: Repeated sterile field breaks were recorded across the session. Review instrument handling, draping, and cotton disposal with your Clinical Instructor.";
+        }
+        else if (unsterileMayo > 0)
+        {
+            card.isCritical = true;
+            card.triggeredRuleId = "ST-1";
+            card.feedbackText =
+                "CRITICAL ERROR flagged: drape the Mayo stand with sterile linen before setting out instruments. This did not stop the run.";
+        }
+        else if (floorDrop > 0)
+        {
+            card.isCritical = true;
+            card.triggeredRuleId = "ST-2";
+            card.feedbackText =
+                "CRITICAL ERROR flagged: a sterile surgical instrument left the sterile field and touched the floor. Keep instruments over the sterile field and replace any dropped tool before continuing. This did not stop the run.";
         }
         else if (reusedCotton > 0)
         {
             card.triggeredRuleId = "ST-4";
             card.feedbackText =
-                "A previously used cotton ball touched the perineum. Use exactly one fresh soaked cotton ball per stroke to prevent cross-contamination.";
+                "\"Cotton already used! Take a fresh cotton ball from the tray.\" Reason: using a previously used cotton ball breaks sterile perineal care. Use one fresh cotton ball per stroke.";
         }
         else if (effectiveCottonDrops >= 3)
         {
             card.triggeredRuleId = "ST-5";
             card.feedbackText =
-                "Multiple cotton balls left the sterile field. Hold each ball firmly with the Handling forceps and release only directly over the waste basin.";
+                "Several cotton balls were dropped outside the waste basin. Hold each cotton ball firmly with the Handling forceps and discard it directly into the waste basin after each stroke.";
         }
-        else if (floorDrop > 0)
+        else if (contaminatedDrop > 0)
         {
             card.triggeredRuleId = "ST-6";
             card.feedbackText =
-                "An instrument or sterile linen left the sterile field. Keep tools over the draped area and replace any dropped item before continuing.";
+                "One or two cotton balls fell outside the waste basin. Hold each cotton ball firmly with the Handling forceps and release only directly over the waste basin.";
         }
         else if (pillar.totalMistakes > 0)
         {
             card.triggeredRuleId = "ST-7";
             card.feedbackText =
-                "Minor sterility deviation recorded. Maintain steady grip over the sterile field and verify disposal directly over the waste basin.";
+                "Sterility was broken once or twice. Pick up nothing that has touched the floor, and replace it with a sterile item before continuing.";
         }
         else
         {
             card.triggeredRuleId = "ST-8";
             card.feedbackText =
-                "Sterile field maintained throughout — cotton balls were used once and discarded in the basin, and instruments remained on sterile surfaces.";
+                "Sterile field kept intact. Each cotton ball was used once and discarded in the waste basin, and instruments stayed over the sterile field.";
         }
     }
 
@@ -423,43 +434,43 @@ public static class SummaryFeedbackEngine
             card.isCritical = true;
             card.triggeredRuleId = "SQ-1";
             card.feedbackText =
-                "Repeated sequence deviations were recorded. Review the clinical workflow order with your Clinical Instructor before your next run.";
+                "CRITICAL — Needs CI Review: Repeated sequence deviations were recorded. Review the clinical workflow order with your Clinical Instructor before your next run.";
         }
         else if (beforeConsent > 0)
         {
             card.triggeredRuleId = "SQ-2";
             card.feedbackText =
-                "An instrument or linen was handled before completing Step 1 consent. Always introduce yourself, verify identity, and explain the procedure first.";
+                "Talk to the mother and obtain informed consent before handling instruments. (Touched instruments before consent.)";
         }
         else if (outOfOrderStroke > 0)
         {
             card.triggeredRuleId = "SQ-3";
             card.feedbackText =
-                "Clean-to-dirty stroke order was broken. Follow: R. labia majora -> mons pubis -> remaining labia -> inner thighs -> buttocks -> anus last.";
+                "Out of order! Follow the cleanest-to-dirtiest sequence: right labia majora, mons pubis, left labia majora and right labia minora, both inner thighs, both buttocks, anus last.";
         }
         else if (wrongAntiseptic > 0)
         {
             card.triggeredRuleId = "SQ-4";
             card.feedbackText =
-                "Wrong antiseptic concentration was applied. Complete the 7.5% iodine scrub, rinse thoroughly with sterile water, then apply 10% iodine paint.";
+                "Wrong antiseptic! Use 7.5% Iodine Scrub first, rinse thoroughly with water, then apply 10% Iodine Paint.";
         }
         else if (outOfOrderDrape > 0)
         {
             card.triggeredRuleId = "SQ-5";
             card.feedbackText =
-                "Sterile drapes were placed out of order. Drape under the buttocks first, then abdomen, left or right leg (either order), and finally the Mayo stand.";
+                "Out of order! Drape: 1. Under buttocks, 2. Abdomen, then left or right leg (either order), then the Mayo stand.";
         }
         else if (pillar.totalMistakes > 0)
         {
             card.triggeredRuleId = "SQ-6";
             card.feedbackText =
-                "Minor step-order deviation recorded. Follow: consent -> water wash -> 7.5% scrub -> rinse -> 10% paint -> sterile draping -> Mayo table setup.";
+                "One step was done out of order. Review the order: consent, wash, 7.5% scrub, rinse, 10% paint, draping, table setup.";
         }
         else
         {
             card.triggeredRuleId = "SQ-7";
             card.feedbackText =
-                "All procedural stages followed validated clinical order — consent first, clean-to-dirty strokes, proper antiseptic sequence, and ordered draping.";
+                "Consent was obtained before touching instruments, strokes followed the clean-to-dirty order, and drapes were placed in the correct order.";
         }
     }
 
@@ -470,64 +481,64 @@ public static class SummaryFeedbackEngine
         int wrongWash = CountViolation(events, ViolWrongWashingArea);
         int oneHandedDrape = CountViolation(events, ViolOneHandedDrape);
         int wrongSlot = CountViolation(events, ViolIncorrectTableSlot);
-        bool hasCottonHandlingIssue = totalCottonDrops > 0
-            || CountViolation(events, ViolContaminatedCottonDrop) > 0
-            || CountViolation(events, ViolReusedCotton) > 0;
+        int cottonIssueCount = Math.Max(totalCottonDrops, CountViolation(events, ViolContaminatedCottonDrop))
+            + CountViolation(events, ViolReusedCotton);
+        bool hasCottonHandlingIssue = cottonIssueCount > 0;
 
         if (pillar.totalMistakes >= 6 || pillar.severeMistakes >= 2)
         {
             card.isCritical = true;
             card.triggeredRuleId = "TE-1";
             card.feedbackText =
-                "Repeated technique deviations were recorded. Review top-to-bottom wiping, forceps handling, and Mayo layout with your Clinical Instructor.";
+                "CRITICAL — Needs CI Review: Repeated technique deviations were recorded. Review directional wiping, forceps transfer, water targeting, and Mayo stand layout with your Clinical Instructor.";
         }
         else if (reverseWipe > 0 && hasCottonHandlingIssue)
         {
             card.triggeredRuleId = "TE-2";
             card.feedbackText =
-                "Upward wiping and cotton drops occurred together. Keep firm Handling forceps control and complete each stroke downward in one continuous pass.";
+                "Two patterns were recorded: cotton balls fell or were reused (sterility), and directional strokes went in reverse (technique). Control each cotton ball firmly with the Handling forceps and wipe downward on directional zones in one pass.";
         }
         else if (reverseWipe > 0)
         {
             card.triggeredRuleId = "TE-3";
             card.feedbackText =
-                "Upward or bottom-to-top wiping was recorded. Wipe strictly downward (anterior to posterior) to avoid dragging perineal flora toward clean tissue.";
+                "A directional stroke was recorded in reverse. Wipe downward (anterior to posterior) on directional zones; only the mons pubis may be wiped in either direction, and the anus is a single touch at the end.";
         }
         else if (forcepsError > 0)
         {
             card.triggeredRuleId = "TE-4";
             card.feedbackText =
-                "Pickup forceps contacted the perineum or Handling forceps entered the jar. Pick with Pickup forceps, transfer cleanly without touching tips, and wipe with Handling forceps.";
+                "Take cotton from the jar with the Pickup forceps only, transfer it to the Handling forceps, and wipe with the Handling forceps.";
         }
         else if (wrongWash > 0)
         {
             card.triggeredRuleId = "TE-5";
             card.feedbackText =
-                "Warm water landed outside the perineal zone. Direct the pitcher stream gently front-to-back over the perineal area only.";
+                "Water was poured outside the active target zone. Direct warm water onto the perineal area during Step 2 and onto the active 7.5% Betadine areas during Step 4.";
         }
         else if (oneHandedDrape > 0)
         {
             card.triggeredRuleId = "TE-6";
             card.feedbackText =
-                "Sterile linen was unfolded with one hand. Hold and open each sterile drape using both hands to maintain aseptic control.";
+                "Sterile technique: hold and unfold the drape with both hands before placing it.";
         }
         else if (wrongSlot > 0)
         {
             card.triggeredRuleId = "TE-7";
             card.feedbackText =
-                "One or more instruments were placed out of designated position. Arrange the 6 instruments on the draped Mayo stand in chronological order of use.";
+                "One or more instruments were placed outside their designated slots. Arrange the 6 instruments on the draped Mayo stand following the layout demonstrated by the Clinical Instructor (order of use during delivery).";
         }
         else if (pillar.totalMistakes > 0)
         {
             card.triggeredRuleId = "TE-8";
             card.feedbackText =
-                "Minor technique adjustment needed. Review the specific recorded observation on Page 1 to refine hand control and placement.";
+                "One technique error was recorded. Review the recorded catches on Page 1 (Session Overview) and the pillar notes on Page 3 (Session Profile).";
         }
         else
         {
             card.triggeredRuleId = "TE-9";
             card.feedbackText =
-                "Clean technical execution — downward single-pass strokes, proper forceps transfer, targeted water wash, two-handed draping, and accurate 6-slot setup.";
+                "Technique followed the validated protocol — downward wiping on directional zones (either direction on mons pubis, single touch on anus), proper forceps transfer, targeted water pouring, two-handed draping, and accurate 6-slot Mayo setup.";
         }
     }
 
@@ -535,9 +546,13 @@ public static class SummaryFeedbackEngine
     {
         if (comm == null)
         {
-            card.triggeredRuleId = "CO-5";
+            card.level = CompetencyLevel.NeedsCIReview;
+            card.levelLabel = DecisionMatrixEvaluator.FormatCompetencyLabel(card.level);
+            card.segments = 1;
+            card.isCritical = true;
+            card.triggeredRuleId = "CO-1";
             card.feedbackText =
-                "Therapeutic consent statement delivered — clear student nurse role disclosure, two-way patient ID check, and reassuring sensory explanation.";
+                "CRITICAL flag: no patient briefing statement was recorded in Step 1. Please review role introduction, two-way patient ID verification, and sensory preparation with your CI.";
             return;
         }
 
@@ -572,7 +587,7 @@ public static class SummaryFeedbackEngine
                 card.triggeredRuleId = "CO-5";
                 bool touchedEarly = CountViolation(events, ViolToolBeforeConsent) > 0;
                 card.feedbackText = touchedEarly
-                    ? "Therapeutic consent statement delivered, though an instrument was touched beforehand. Complete consent before picking up tools."
+                    ? "Step 1 consent statement included all briefing elements, though an instrument or linen was touched beforehand. Complete consent before handling tools."
                     : comm.pillarCardSummary;
                 break;
         }
@@ -598,43 +613,43 @@ public static class SummaryFeedbackEngine
         {
             ruleId = "KP-1";
             takeaway =
-                "Priority focus: review the flagged CRITICAL sterility or safety events with your Clinical Instructor before repeating the workflow.";
+                "Priority focus: review the flagged CRITICAL sterility or safety observations with your Clinical Instructor before repeating the workflow.";
         }
         else if (stScore <= 50f && teScore <= 50f)
         {
             ruleId = "KP-2";
             takeaway =
-                "Combined handling pattern observed: stabilize each cotton ball firmly with Handling forceps, wipe downward in one pass, and discard directly into the waste basin.";
+                "Combined handling pattern recorded: hold each cotton ball firmly with the Handling forceps, wipe downward on directional zones in one pass, and discard directly into the waste basin.";
         }
         else if (stScore >= 75f && sqScore >= 75f && teScore >= 75f && coScore < 80f)
         {
             ruleId = "KP-3";
             takeaway =
-                "Solid technical execution across cleaning, draping, and setup — focus next on complete two-way patient ID verification and warm sensory preparation.";
+                "Technical steps were largely consistent in this run; focus next on complete two-way patient ID verification and sensory preparation during Step 1.";
         }
         else if (coScore >= 80f && (stScore <= 50f || teScore <= 50f))
         {
             ruleId = "KP-4";
             takeaway =
-                "Clear therapeutic patient briefing — focus next on maintaining sterile instrument control and steady top-to-bottom perineal technique.";
+                "Step 1 consent elements were complete; focus next on maintaining sterile instrument control and steady directional perineal wiping technique.";
         }
         else if (sqScore <= 50f && teScore >= 75f)
         {
             ruleId = "KP-5";
             takeaway =
-                "Good manual instrument handling — review procedural sequencing (clean-to-dirty 9-stroke stages, 7.5% scrub -> rinse -> 10% paint, and sterile drape order).";
+                "Manual handling was largely steady; review procedural sequencing next (clean-to-dirty 9-stroke stages, 7.5% scrub -> rinse -> 10% paint, and sterile drape order).";
         }
         else if (allOptimal)
         {
             ruleId = "KP-6";
             takeaway =
-                "Consistent protocol adherence across patient briefing, sterility, clinical sequence, and technique — well-prepared for instructor-observed skills lab practice.";
+                "No procedural deviations were recorded across briefing, sterility, sequence, or technique in this run. Review this session summary with your Clinical Instructor.";
         }
         else
         {
             ruleId = "KP-7";
             takeaway =
-                "Mostly smooth procedural execution with minor isolated deviations — review the highlighted pillar tips below before your next practice run.";
+                "Minor isolated deviations were recorded in this run; review the highlighted pillar notes below with your Clinical Instructor before your next practice session.";
         }
     }
 

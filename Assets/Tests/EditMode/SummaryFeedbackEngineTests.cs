@@ -18,23 +18,23 @@ public class SummaryFeedbackEngineTests
     [Test]
     public void Tree1_All27DialogueCombinations_ReachAll5ArchetypesWithoutMisclassification()
     {
-        // Exact token scores from Assets/ScenarioData/PhraseTokens/*.asset
+        // Exact token scores from Assets/ScenarioData/PhraseTokens/*.asset (aligned with CI Verification Doc)
         TokenScore[] intros =
         {
-            new TokenScore("Opt",  5.0f, 4.8f, 4.8f),
-            new TokenScore("Sub",  3.2f, 3.5f, 3.0f),
+            new TokenScore("Opt",  5.0f, 5.0f, 5.0f),
+            new TokenScore("Sub",  2.8f, 3.8f, 3.1f),
             new TokenScore("Inad", 1.2f, 1.0f, 1.5f)
         };
         TokenScore[] idents =
         {
-            new TokenScore("Opt",  5.0f, 4.5f, 5.0f),
-            new TokenScore("Sub",  3.0f, 3.2f, 3.0f),
+            new TokenScore("Opt",  5.0f, 5.0f, 5.0f),
+            new TokenScore("Sub",  2.8f, 3.6f, 2.8f),
             new TokenScore("Inad", 1.0f, 1.5f, 1.0f)
         };
         TokenScore[] explains =
         {
             new TokenScore("Opt",  5.0f, 5.0f, 5.0f),
-            new TokenScore("Sub",  3.5f, 2.8f, 3.2f),
+            new TokenScore("Sub",  4.0f, 2.8f, 2.7f),
             new TokenScore("Inad", 1.0f, 1.2f, 1.5f)
         };
 
@@ -55,13 +55,26 @@ public class SummaryFeedbackEngineTests
 
                     var slots = new[]
                     {
-                        new CommunicationSlotInput { slotIndex = 0, isWeak = i.name != "Opt" },
+                        new CommunicationSlotInput
+                        {
+                            slotIndex = 0,
+                            isWeak = i.name != "Opt",
+                            selectedPhrase = i.name == "Inad"
+                                ? "Lie back and keep still, I need to get started right now."
+                                : "Greeting"
+                        },
                         new CommunicationSlotInput { slotIndex = 1, isWeak = d.name != "Opt" },
                         new CommunicationSlotInput { slotIndex = 2, isWeak = x.name != "Opt" }
                     };
 
                     var res = SummaryFeedbackEngine.EvaluateCommunication(p, e, c, comp, slots: slots);
                     reached.Add(res.archetype);
+
+                    // Abrupt greeting must never display "Warm & Courteous" (CM-4).
+                    if (i.name == "Inad")
+                    {
+                        Assert.AreNotEqual(CommunicationArchetype.WarmIncompleteProtocolOrClarity, res.archetype);
+                    }
 
                     // Verify ethics-safe tier alignment across every combination.
                     if (comp >= 80f)
@@ -86,6 +99,7 @@ public class SummaryFeedbackEngineTests
                     Assert.LessOrEqual(res.nextRunFocusTips.Count, 2);
                     if (i.name == "Opt" && d.name == "Opt" && x.name == "Opt")
                     {
+                        Assert.AreEqual(100f, comp, 0.001f);
                         Assert.AreEqual(0, res.nextRunFocusTips.Count);
                         Assert.AreEqual(CriterionBarLevel.Strong, res.professionalismLevel);
                         Assert.AreEqual(CriterionBarLevel.Strong, res.empathyLevel);
@@ -105,41 +119,60 @@ public class SummaryFeedbackEngineTests
     }
 
     [Test]
+    public void SkippedBriefing_EvaluatesAsNeedsCIReview_Critical_NotOptimal()
+    {
+        var comm = SummaryFeedbackEngine.EvaluateCommunication(null, null, null, null);
+        Assert.AreEqual(CompetencyLevel.NeedsCIReview, comm.level);
+        Assert.AreEqual(1, comm.overallSegments);
+        Assert.IsTrue(comm.isCritical);
+        Assert.AreEqual("CM-2", comm.ruleId);
+    }
+
+    [Test]
     public void Tree2_Sterility_ResolvesAllPriorityBranches()
     {
         string RunSterility(List<EvaluationEvent> evs, int cottonDrops = 0)
         {
             var m = DecisionMatrixEvaluator.Evaluate(Config(), evs, 100f);
-            var report = SummaryFeedbackEngine.GenerateReport(m, evs, null, cottonDrops);
+            var report = SummaryFeedbackEngine.GenerateReport(
+                m, evs, SummaryFeedbackEngine.EvaluateCommunication(100f, 100f, 100f, 100f), cottonDrops);
             return report.GetPillar(MatrixCriterion.Sterility).triggeredRuleId;
         }
 
-        Assert.AreEqual("ST-1", RunSterility(new List<EvaluationEvent>
+        // ST-3 systemic breakdown (2+ Severe or 6+ total) takes top priority.
+        Assert.AreEqual("ST-3", RunSterility(new List<EvaluationEvent>
         {
             Ev(7, SummaryFeedbackEngine.ViolUnsterileMayo, MatrixCriterion.Sterility, MistakeSeverity.Severe),
-            Ev(3, SummaryFeedbackEngine.ViolContaminatedCottonDrop, MatrixCriterion.Sterility, MistakeSeverity.Severe)
+            Ev(3, SummaryFeedbackEngine.ViolFloorDrop, MatrixCriterion.Sterility, MistakeSeverity.Severe)
+        }));
+
+        var sixCottonDrops = new List<EvaluationEvent>();
+        for (int i = 0; i < 6; i++)
+            sixCottonDrops.Add(Ev(3, SummaryFeedbackEngine.ViolContaminatedCottonDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate));
+        Assert.AreEqual("ST-3", RunSterility(sixCottonDrops));
+
+        // Single Severe breaches: ST-1 (Undraped Mayo), ST-2 (Instrument Floor Drop).
+        Assert.AreEqual("ST-1", RunSterility(new List<EvaluationEvent>
+        {
+            Ev(7, SummaryFeedbackEngine.ViolUnsterileMayo, MatrixCriterion.Sterility, MistakeSeverity.Severe)
         }));
         Assert.AreEqual("ST-2", RunSterility(new List<EvaluationEvent>
         {
-            Ev(3, SummaryFeedbackEngine.ViolContaminatedCottonDrop, MatrixCriterion.Sterility, MistakeSeverity.Severe)
+            Ev(3, SummaryFeedbackEngine.ViolFloorDrop, MatrixCriterion.Sterility, MistakeSeverity.Severe)
         }));
 
-        var sixDrops = new List<EvaluationEvent>();
-        for (int i = 0; i < 6; i++)
-            sixDrops.Add(Ev(3, SummaryFeedbackEngine.ViolFloorDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate));
-        Assert.AreEqual("ST-3", RunSterility(sixDrops));
-
+        // Moderate Sterility branches: ST-4 (Reused cotton), ST-5 (3+ cotton drops), ST-6 (1-2 cotton drops), ST-7 (minor), ST-8 (Optimal).
         Assert.AreEqual("ST-4", RunSterility(new List<EvaluationEvent>
         {
             Ev(3, SummaryFeedbackEngine.ViolReusedCotton, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
         }));
         Assert.AreEqual("ST-5", RunSterility(new List<EvaluationEvent>
         {
-            Ev(3, SummaryFeedbackEngine.ViolFloorDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
+            Ev(3, SummaryFeedbackEngine.ViolContaminatedCottonDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
         }, cottonDrops: 3));
         Assert.AreEqual("ST-6", RunSterility(new List<EvaluationEvent>
         {
-            Ev(2, SummaryFeedbackEngine.ViolFloorDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
+            Ev(2, SummaryFeedbackEngine.ViolContaminatedCottonDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
         }));
         Assert.AreEqual("ST-7", RunSterility(new List<EvaluationEvent>
         {
@@ -263,7 +296,7 @@ public class SummaryFeedbackEngineTests
         // KP-3: Technical >= 75 AND Communication < 80 (Suboptimal, non-critical)
         var kp3Events = new List<EvaluationEvent>
         {
-            Ev(2, SummaryFeedbackEngine.ViolFloorDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
+            Ev(2, SummaryFeedbackEngine.ViolContaminatedCottonDrop, MatrixCriterion.Sterility, MistakeSeverity.Moderate)
         };
         var kp3 = SummaryFeedbackEngine.GenerateReport(
             DecisionMatrixEvaluator.Evaluate(Config(), kp3Events, 65f), kp3Events,
@@ -294,11 +327,12 @@ public class SummaryFeedbackEngineTests
             SummaryFeedbackEngine.EvaluateCommunication(95f, 95f, 95f, 95f));
         Assert.AreEqual("KP-5", kp5.keyTakeawayRuleId);
 
-        // KP-6: All 4 pillars Optimal
+        // KP-6: All 4 pillars Optimal (and strictly observational / ethics-safe)
         var kp6 = SummaryFeedbackEngine.GenerateReport(
-            DecisionMatrixEvaluator.Evaluate(Config(), new List<EvaluationEvent>(), 98f), new List<EvaluationEvent>(),
-            SummaryFeedbackEngine.EvaluateCommunication(100f, 94.4f, 98.8f, 97.7f));
+            DecisionMatrixEvaluator.Evaluate(Config(), new List<EvaluationEvent>(), 100f), new List<EvaluationEvent>(),
+            SummaryFeedbackEngine.EvaluateCommunication(100f, 100f, 100f, 100f));
         Assert.AreEqual("KP-6", kp6.keyTakeawayRuleId);
+        Assert.IsFalse(kp6.keyClinicalTakeaway.Contains("well-prepared"));
 
         // KP-7: Default (isolated minor deviations across pillars, Comm Optimal, all tech >= 75)
         var kp7Events = new List<EvaluationEvent>

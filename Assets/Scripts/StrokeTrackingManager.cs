@@ -601,22 +601,26 @@ public class StrokeTrackingManager : MonoBehaviour
                 OnStrokeValidated?.Invoke(result.userFeedback, false);
                 Debug.LogWarning($"[StrokeTrackingManager] [{result.ruleId}] {result.clinicalRationale}");
 
+                string phaseTag = currentPhaseAntiseptic == AntisepticType.Iodine_10_Paint ? "10% Paint" : "7.5% Scrub";
+                string zoneName = (touchedZoneIndex >= 0 && touchedZoneIndex < 9)
+                    ? GetDisplayZoneName(touchedZoneIndex)
+                    : $"Zone {touchedZoneIndex + 1}";
+                string reuseDetail = $"[{phaseTag}] {zoneName}: reused a previously used cotton ball";
+
                 if (VRDemoGameManager.Instance != null)
                 {
-                    int cottonId = cotton != null ? cotton.GetInstanceID() : GetInstanceID();
-                    VRDemoGameManager.Instance.RecordCottonBallMistake(
-                        cottonId,
+                    VRDemoGameManager.Instance.RecordViolation(
                         ClinicalViolationType.Reused_Cotton_Ball,
-                        "Reused spent cotton ball",
-                        result.userFeedback,
-                        $"Zone {touchedZoneIndex + 1}");
+                        reuseDetail,
+                        showHudWarning: false);
+                    VRDemoGameManager.Instance.ShowWarning(result.userFeedback);
                 }
                 else
                 {
                     EvaluationLogger.Instance.LogMatrixOnlyViolation(
                         ClinicalViolationType.Reused_Cotton_Ball,
-                        "Stroke attempted with used cotton",
-                        $"Zone {touchedZoneIndex + 1}");
+                        "Reused a previously used cotton ball",
+                        reuseDetail);
                 }
 
                 if (VRHeadsetVisualFeedback.Instance != null)

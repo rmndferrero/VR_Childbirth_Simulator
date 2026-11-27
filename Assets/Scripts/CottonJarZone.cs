@@ -104,13 +104,39 @@ public class CottonJarZone : MonoBehaviour
             }
             else
             {
-                // Decision Matrix only: the Handling forceps contaminates the stock jar.
+                // Handling forceps must not enter the stock antiseptic jar (use Pickup forceps).
                 if (Time.time - lastHandlingForcepsEntryTime > 1.5f)
                 {
                     lastHandlingForcepsEntryTime = Time.time;
-                    Debug.Log("[CottonJarZone] Handling forceps entered antiseptic jar (Pickup Forceps required).");
-                    EvaluationLogger.Instance.LogMatrixOnlyViolation(ClinicalViolationType.Forceps_Transfer_Error,
-                        "Handling forceps entered the cotton jar", antisepticType.ToString());
+                    string jarName = FormatAntisepticName(antisepticType);
+                    string detail = $"Placed Handling forceps inside the {jarName} jar";
+                    Debug.Log($"[CottonJarZone] {detail} (Pickup Forceps required).");
+
+                    if (VRDemoGameManager.Instance != null)
+                    {
+                        VRDemoGameManager.Instance.RecordViolation(
+                            ClinicalViolationType.Forceps_Transfer_Error,
+                            detail,
+                            showHudWarning: false);
+                        VRDemoGameManager.Instance.ShowWarning("Use Pickup forceps to take cotton from the jar, then transfer to Handling forceps.");
+                    }
+                    else
+                    {
+                        EvaluationLogger.Instance.LogMatrixOnlyViolation(
+                            ClinicalViolationType.Forceps_Transfer_Error,
+                            "Handling forceps entered cotton jar",
+                            detail);
+                    }
+
+                    if (VRHeadsetVisualFeedback.Instance != null)
+                    {
+                        VRHeadsetVisualFeedback.Instance.TriggerMistakeFlash(1.1f);
+                        VRHeadsetVisualFeedback.Instance.ShowInFaceHUD(
+                            "FORCEPS TRANSFER",
+                            "Use Pickup forceps to take cotton from the jar, then transfer to Handling forceps.",
+                            new Color(0.94f, 0.27f, 0.27f, 1f),
+                            2.3f);
+                    }
                 }
             }
         }

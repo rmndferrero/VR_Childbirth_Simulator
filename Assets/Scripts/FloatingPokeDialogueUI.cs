@@ -161,7 +161,7 @@ public class FloatingPokeDialogueUI : MonoBehaviour
 
         if (summaryScoreText != null)
         {
-            summaryScoreText.text = $"Recorded score: <b>{finalScore} / 100</b>";
+            summaryScoreText.text = "<b>Session Observations (Non-Graded)</b>";
         }
 
         if (summaryMistakesListText != null)
@@ -382,7 +382,7 @@ public class FloatingPokeDialogueUI : MonoBehaviour
         {
             if (PerinealCareManager.Instance != null)
             {
-                PerinealCareManager.Instance.RecordClinicalViolation($"Improper communication with patient (-{choice.penaltyPoints} pts)", choice.penaltyPoints);
+                PerinealCareManager.Instance.RecordClinicalViolation("Patient communication requires review", choice.penaltyPoints);
             }
         }
 

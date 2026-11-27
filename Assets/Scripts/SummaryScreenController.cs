@@ -8,7 +8,7 @@ using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
 
-// Drives the three-page non-numeric VR summary dashboard (Session Overview, Communication Profile, Clinical Competency Profile).
+// Drives the three-page non-numeric VR summary dashboard (Session Overview, Communication Profile, Session Profile).
 public class SummaryScreenController : MonoBehaviour
 {
     public static SummaryScreenController Instance { get; private set; }
@@ -67,7 +67,7 @@ public class SummaryScreenController : MonoBehaviour
     public TMP_Text betaP2ArchetypeHeaderText;
     public TMP_Text betaP2DebriefBodyText;
 
-    [Header("Page 3 of 3: Clinical Competency Profile (4-Pillar Matrix)")]
+    [Header("Page 3 of 3: Session Profile (4-Pillar Matrix)")]
     public GameObject betaPage3Competency;
     public Image betaP3OverallAccent;
     public Image[] betaP3OverallSegments = new Image[4];
@@ -415,18 +415,19 @@ public class SummaryScreenController : MonoBehaviour
         if (betaHeaderTitleText != null)
         {
             betaHeaderTitleText.text = betaCurrentPageIndex == 0
-                ? "SIMULATION DEBRIEF"
-                : (betaCurrentPageIndex == 1 ? "COMMUNICATION PROFILE" : "CLINICAL COMPETENCY PROFILE");
+                ? "SESSION OVERVIEW"
+                : (betaCurrentPageIndex == 1 ? "COMMUNICATION PROFILE" : "SESSION PROFILE");
         }
 
         if (betaHeaderPageIndicatorText != null)
         {
             betaHeaderPageIndicatorText.text = betaCurrentPageIndex == 0
-                ? "1 / 3  •  Overview"
+                ? "1 / 3  •  Recorded Run"
                 : (betaCurrentPageIndex == 1 ? "2 / 3  •  Briefing" : "3 / 3  •  Debrief");
         }
 
-        if (betaToolsDroppedPillBg != null) betaToolsDroppedPillBg.gameObject.SetActive(betaCurrentPageIndex == 0);
+        // Page 1 is a pure factual record of the run (no counter pills or rating badges).
+        if (betaToolsDroppedPillBg != null) betaToolsDroppedPillBg.gameObject.SetActive(false);
         if (betaHeaderStatusPillBg != null)
         {
             bool showStatusPill = betaCurrentPageIndex > 0;
@@ -499,9 +500,13 @@ public class SummaryScreenController : MonoBehaviour
 
     public void EnsureBetaDashboardBuilt()
     {
-        // Auto-upgrade legacy multi-page or 1-page beta layouts whenever the 3-page structure is missing.
+        // Auto-upgrade legacy or older pre-scroll layouts whenever the scrollable Page 1 structure is missing.
+        bool hasScrollablePage1 = betaPage1Overview != null &&
+            betaPage1Overview.transform.Find("Card_2_PerinealCleaning/Perineal_ScrollView") != null &&
+            betaPage1Overview.transform.Find("Card_3_DrapingAndTablePrep/DrapingTable_ScrollView") != null;
+
         if (betaDashboardRoot != null &&
-            betaPage1Overview != null &&
+            hasScrollablePage1 &&
             betaPage2Communication != null &&
             betaPage3Competency != null &&
             disclaimerText != null &&
@@ -640,29 +645,22 @@ public class SummaryScreenController : MonoBehaviour
 
         // Shared header bar
         var headerBar = CreateBetaRect("HeaderBar", dashboard.transform, new Vector2(0f, 0.905f), new Vector2(1f, 0.998f));
-        c.betaHeaderTitleText = CreateBetaTMP(headerBar.transform, "Title", "SIMULATION DEBRIEF", 16f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.96f, 0.98f, 1f, 1f), font);
+        c.betaHeaderTitleText = CreateBetaTMP(headerBar.transform, "Title", "SESSION OVERVIEW", 16f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.96f, 0.98f, 1f, 1f), font);
         SetBetaAnchors(c.betaHeaderTitleText.rectTransform, 0.004f, 0f, 0.455f, 1f);
         c.betaHeaderTitleText.enableAutoSizing = true;
         c.betaHeaderTitleText.fontSizeMin = 11f;
         c.betaHeaderTitleText.fontSizeMax = 16f;
         c.betaHeaderTitleText.overflowMode = TextOverflowModes.Ellipsis;
 
-        c.betaHeaderPageIndicatorText = CreateBetaTMP(headerBar.transform, "PageIndicator", "1 / 3  •  Overview", 10.5f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.49f, 0.83f, 0.99f, 1f), font);
+        c.betaHeaderPageIndicatorText = CreateBetaTMP(headerBar.transform, "PageIndicator", "1 / 3  •  Recorded Run", 10.5f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.49f, 0.83f, 0.99f, 1f), font);
         SetBetaAnchors(c.betaHeaderPageIndicatorText.rectTransform, 0.455f, 0f, 0.665f, 1f);
         c.betaHeaderPageIndicatorText.enableAutoSizing = true;
         c.betaHeaderPageIndicatorText.fontSizeMin = 8.5f;
         c.betaHeaderPageIndicatorText.fontSizeMax = 10.8f;
 
-        // Page 1 header pill: Tools Dropped count
-        var toolsPillObj = CreateBetaRect("ToolsDroppedPill", headerBar.transform, new Vector2(0.675f, 0.08f), new Vector2(0.996f, 0.92f));
-        c.betaToolsDroppedPillBg = AddBetaRoundedImage(toolsPillObj, ColGreenPillBg, bSprite, false);
-        AddBetaOutline(toolsPillObj, new Color(0.18f, 0.55f, 0.38f, 0.45f), new Vector2(1f, -1f));
-        c.betaToolsDroppedPillText = CreateBetaTMP(toolsPillObj.transform, "Text", "Tools Dropped - 0", 9.8f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
-        SetBetaAnchors(c.betaToolsDroppedPillText.rectTransform, 0.04f, 0.08f, 0.96f, 0.92f);
-        c.betaToolsDroppedPillText.enableAutoSizing = true;
-        c.betaToolsDroppedPillText.fontSizeMin = 7.6f;
-        c.betaToolsDroppedPillText.fontSizeMax = 10.0f;
-        c.betaToolsDroppedPillText.overflowMode = TextOverflowModes.Ellipsis;
+        // Legacy Tools Dropped pill kept disabled (Page 1 lists drops purely as factual catches inside cards).
+        c.betaToolsDroppedPillBg = null;
+        c.betaToolsDroppedPillText = null;
 
         // Pages 2 & 3 header pill: Ethics-safe status pill
         var headerStatusObj = CreateBetaRect("HeaderStatusPill", headerBar.transform, new Vector2(0.675f, 0.08f), new Vector2(0.996f, 0.92f));
@@ -679,100 +677,84 @@ public class SummaryScreenController : MonoBehaviour
         var hdrDiv = CreateBetaRect("HeaderDivider", dashboard.transform, new Vector2(0f, 0.888f), new Vector2(1f, 0.893f));
         AddBetaRoundedImage(hdrDiv, new Color(0.18f, 0.29f, 0.42f, 0.85f), null, false);
 
-        // Page 1: session activity overview
+        // Page 1: session activity overview (pure factual run record — no counters or evaluative feedback)
         var page1 = CreateBetaRect("Page1_Overview", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
         c.betaPage1Overview = page1;
 
-        // Card 1: Patient Briefing
-        var card1 = CreateBetaCard("Card_1_Dialogue", page1.transform, new Vector2(0f, 0.560f), new Vector2(1f, 1.000f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
-        var hdr1 = CreateBetaRect("HeaderRow", card1.transform, new Vector2(0.024f, 0.72f), new Vector2(0.976f, 0.94f));
+        // Card 1: Patient Briefing (built sentence + early tool-touch catches only; all debrief lives on Page 2)
+        var card1 = CreateBetaCard("Card_1_Dialogue", page1.transform, new Vector2(0f, 0.625f), new Vector2(1f, 1.000f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        var hdr1 = CreateBetaRect("HeaderRow", card1.transform, new Vector2(0.024f, 0.74f), new Vector2(0.976f, 0.94f));
         var hdr1Title = CreateBetaTMP(hdr1.transform, "SectionTitle", "1. PATIENT BRIEFING", 11.5f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
-        SetBetaAnchors(hdr1Title.rectTransform, 0f, 0f, 0.70f, 1f);
+        SetBetaAnchors(hdr1Title.rectTransform, 0f, 0f, 1f, 1f);
 
-        var pill1Obj = CreateBetaRect("DialogueTierPill", hdr1.transform, new Vector2(0.73f, 0.04f), new Vector2(1f, 0.96f));
-        c.betaDialogueTierPillBg = AddBetaRoundedImage(pill1Obj, ColGreenPillBg, bSprite, false);
-        c.betaDialogueTierPillText = CreateBetaTMP(pill1Obj.transform, "Text", "Optimal", 9.8f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
-        SetBetaAnchors(c.betaDialogueTierPillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
-        c.betaDialogueTierPillText.enableAutoSizing = true;
-        c.betaDialogueTierPillText.fontSizeMin = 7.6f;
-        c.betaDialogueTierPillText.fontSizeMax = 10.0f;
+        c.betaDialogueTierPillBg = null;
+        c.betaDialogueTierPillText = null;
 
-        var div1 = CreateBetaRect("Divider", card1.transform, new Vector2(0.024f, 0.675f), new Vector2(0.976f, 0.685f));
+        var div1 = CreateBetaRect("Divider", card1.transform, new Vector2(0.024f, 0.69f), new Vector2(0.976f, 0.702f));
         AddBetaRoundedImage(div1, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
         c.betaDialogueSentenceText = CreateBetaTMP(card1.transform, "BuiltSentenceText", "<color=#94A3B8><b>Built Sentence:</b></color>  \"\"", 10.2f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.94f, 0.97f, 1f, 1f), font);
-        SetBetaAnchors(c.betaDialogueSentenceText.rectTransform, 0.024f, 0.34f, 0.976f, 0.64f);
+        SetBetaAnchors(c.betaDialogueSentenceText.rectTransform, 0.024f, 0.24f, 0.976f, 0.65f);
         c.betaDialogueSentenceText.enableAutoSizing = true;
-        c.betaDialogueSentenceText.fontSizeMin = 8.0f;
-        c.betaDialogueSentenceText.fontSizeMax = 10.2f;
+        c.betaDialogueSentenceText.fontSizeMin = 8.2f;
+        c.betaDialogueSentenceText.fontSizeMax = 10.4f;
         c.betaDialogueSentenceText.overflowMode = TextOverflowModes.Ellipsis;
 
-        c.betaDialogueFeedbackText = CreateBetaTMP(card1.transform, "FeedbackText", "<color=#34D399><b>Profile:</b></color> Exemplary Therapeutic Communication.", 9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.82f, 0.89f, 0.96f, 1f), font);
-        SetBetaAnchors(c.betaDialogueFeedbackText.rectTransform, 0.024f, 0.06f, 0.976f, 0.31f);
+        // Reserved strictly for factual Step 1 catches (e.g., instrument handled before consent); empty when none.
+        c.betaDialogueFeedbackText = CreateBetaTMP(card1.transform, "Step1CatchesText", string.Empty, 9.2f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.97f, 0.44f, 0.44f, 1f), font);
+        SetBetaAnchors(c.betaDialogueFeedbackText.rectTransform, 0.024f, 0.05f, 0.976f, 0.23f);
         c.betaDialogueFeedbackText.enableAutoSizing = true;
-        c.betaDialogueFeedbackText.fontSizeMin = 7.8f;
-        c.betaDialogueFeedbackText.fontSizeMax = 9.8f;
+        c.betaDialogueFeedbackText.fontSizeMin = 7.6f;
+        c.betaDialogueFeedbackText.fontSizeMax = 9.4f;
         c.betaDialogueFeedbackText.overflowMode = TextOverflowModes.Ellipsis;
 
-        // Card 2: Perineal Cleaning
-        var card2 = CreateBetaCard("Card_2_PerinealCleaning", page1.transform, new Vector2(0f, 0f), new Vector2(0.486f, 0.530f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
-        var hdr2 = CreateBetaRect("HeaderRow", card2.transform, new Vector2(0.042f, 0.81f), new Vector2(0.965f, 0.94f));
+        // Card 2: Perineal Cleaning (scrollable factual catches)
+        var card2 = CreateBetaCard("Card_2_PerinealCleaning", page1.transform, new Vector2(0f, 0f), new Vector2(0.486f, 0.595f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        var hdr2 = CreateBetaRect("HeaderRow", card2.transform, new Vector2(0.042f, 0.83f), new Vector2(0.965f, 0.95f));
         var hdr2Title = CreateBetaTMP(hdr2.transform, "SectionTitle", "2. PERINEAL CLEANING", 11f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
-        SetBetaAnchors(hdr2Title.rectTransform, 0f, 0f, 0.52f, 1f);
+        SetBetaAnchors(hdr2Title.rectTransform, 0f, 0f, 1f, 1f);
         hdr2Title.enableAutoSizing = true;
         hdr2Title.fontSizeMin = 8.2f;
         hdr2Title.fontSizeMax = 11f;
 
-        var pill2Obj = CreateBetaRect("CottonDroppedPill", hdr2.transform, new Vector2(0.53f, 0.04f), new Vector2(1f, 0.96f));
-        c.betaCottonPillBg = AddBetaRoundedImage(pill2Obj, ColGreenPillBg, bSprite, false);
-        c.betaCottonPillText = CreateBetaTMP(pill2Obj.transform, "Text", "Cotton Dropped - 0", 9.2f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
-        SetBetaAnchors(c.betaCottonPillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
-        c.betaCottonPillText.enableAutoSizing = true;
-        c.betaCottonPillText.fontSizeMin = 7.2f;
-        c.betaCottonPillText.fontSizeMax = 9.4f;
+        c.betaCottonPillBg = null;
+        c.betaCottonPillText = null;
 
-        var div2 = CreateBetaRect("Divider", card2.transform, new Vector2(0.042f, 0.76f), new Vector2(0.965f, 0.77f));
+        var div2 = CreateBetaRect("Divider", card2.transform, new Vector2(0.042f, 0.79f), new Vector2(0.965f, 0.80f));
         AddBetaRoundedImage(div2, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
-        c.betaPerinealBodyText = CreateBetaTMP(card2.transform, "BodyText",
-            "<color=#34D399><b>✓ Clean Perineal Execution</b></color>\n• All 9 cleansing strokes followed the anatomical sequence.\n• Warm water wash and antiseptic rinse stayed on target.",
-            9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
-        SetBetaAnchors(c.betaPerinealBodyText.rectTransform, 0.042f, 0.05f, 0.965f, 0.72f);
-        c.betaPerinealBodyText.enableAutoSizing = true;
-        c.betaPerinealBodyText.fontSizeMin = 7.8f;
-        c.betaPerinealBodyText.fontSizeMax = 9.8f;
-        c.betaPerinealBodyText.lineSpacing = 3.5f;
-        c.betaPerinealBodyText.overflowMode = TextOverflowModes.Ellipsis;
+        c.betaPerinealBodyText = CreateBetaScrollableBodyText(
+            card2.transform,
+            "Perineal",
+            new Vector2(0.042f, 0.045f),
+            new Vector2(0.965f, 0.76f),
+            "<color=#34D399><b>✓ No Cleaning Deviations Recorded</b></color>\n• All 9 cleansing strokes (7.5% scrub and 10% paint), warm water wash, and antiseptic rinse were completed.",
+            bSprite,
+            font);
 
-        // Card 3: Draping & Table Prep
-        var card3 = CreateBetaCard("Card_3_DrapingAndTablePrep", page1.transform, new Vector2(0.514f, 0f), new Vector2(1f, 0.530f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
-        var hdr3 = CreateBetaRect("HeaderRow", card3.transform, new Vector2(0.042f, 0.81f), new Vector2(0.965f, 0.94f));
+        // Card 3: Draping & Table Prep (scrollable factual catches)
+        var card3 = CreateBetaCard("Card_3_DrapingAndTablePrep", page1.transform, new Vector2(0.514f, 0f), new Vector2(1f, 0.595f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        var hdr3 = CreateBetaRect("HeaderRow", card3.transform, new Vector2(0.042f, 0.83f), new Vector2(0.965f, 0.95f));
         var hdr3Title = CreateBetaTMP(hdr3.transform, "SectionTitle", "3. DRAPING & TABLE PREP", 11f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
-        SetBetaAnchors(hdr3Title.rectTransform, 0f, 0f, 0.64f, 1f);
+        SetBetaAnchors(hdr3Title.rectTransform, 0f, 0f, 1f, 1f);
         hdr3Title.enableAutoSizing = true;
         hdr3Title.fontSizeMin = 8.2f;
         hdr3Title.fontSizeMax = 11f;
 
-        var pill3Obj = CreateBetaRect("DrapingTableStatusPill", hdr3.transform, new Vector2(0.66f, 0.04f), new Vector2(1f, 0.96f));
-        c.betaDrapingTablePillBg = AddBetaRoundedImage(pill3Obj, ColGreenPillBg, bSprite, false);
-        c.betaDrapingTablePillText = CreateBetaTMP(pill3Obj.transform, "Text", "Optimal", 9.2f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
-        SetBetaAnchors(c.betaDrapingTablePillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
-        c.betaDrapingTablePillText.enableAutoSizing = true;
-        c.betaDrapingTablePillText.fontSizeMin = 7.2f;
-        c.betaDrapingTablePillText.fontSizeMax = 9.4f;
+        c.betaDrapingTablePillBg = null;
+        c.betaDrapingTablePillText = null;
 
-        var div3 = CreateBetaRect("Divider", card3.transform, new Vector2(0.042f, 0.76f), new Vector2(0.965f, 0.77f));
+        var div3 = CreateBetaRect("Divider", card3.transform, new Vector2(0.042f, 0.79f), new Vector2(0.965f, 0.80f));
         AddBetaRoundedImage(div3, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
-        c.betaDrapingTableBodyText = CreateBetaTMP(card3.transform, "BodyText",
-            "<color=#34D399><b>✓ Draping & Table Setup Optimal</b></color>\n• All 4 mother zones & Mayo Stand draped in sterile order.\n• All 6 surgical instruments locked in their designated slots.",
-            9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
-        SetBetaAnchors(c.betaDrapingTableBodyText.rectTransform, 0.042f, 0.05f, 0.965f, 0.72f);
-        c.betaDrapingTableBodyText.enableAutoSizing = true;
-        c.betaDrapingTableBodyText.fontSizeMin = 7.8f;
-        c.betaDrapingTableBodyText.fontSizeMax = 9.8f;
-        c.betaDrapingTableBodyText.lineSpacing = 3.5f;
-        c.betaDrapingTableBodyText.overflowMode = TextOverflowModes.Ellipsis;
+        c.betaDrapingTableBodyText = CreateBetaScrollableBodyText(
+            card3.transform,
+            "DrapingTable",
+            new Vector2(0.042f, 0.045f),
+            new Vector2(0.965f, 0.76f),
+            "<color=#34D399><b>✓ No Draping or Setup Deviations Recorded</b></color>\n• All 4 mother zones and the Mayo stand were draped in order.\n• All 6 surgical instruments were confirmed in their designated slots.",
+            bSprite,
+            font);
 
         // Page 2: communication profile
         var page2 = CreateBetaRect("Page2_Communication", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
@@ -836,8 +818,8 @@ public class SummaryScreenController : MonoBehaviour
 
         page2.SetActive(false);
 
-        // Page 3: clinical competency profile (2x2 pillar grid)
-        var page3 = CreateBetaRect("Page3_Competency", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
+        // Page 3: session profile (2x2 pillar grid)
+        var page3 = CreateBetaRect("Page3_SessionProfile", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
         c.betaPage3Competency = page3;
 
         // Top Banner: Overall Session Profile + Tree 3 Key Clinical Takeaway
@@ -867,7 +849,7 @@ public class SummaryScreenController : MonoBehaviour
         AddBetaRoundedImage(bannerDiv, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
         c.betaP3TakeawayText = CreateBetaTMP(banner.transform, "KeyTakeawayText",
-            "<color=#7DD3FC><b>Key Clinical Takeaway:</b></color> Consistent protocol adherence across patient briefing, sterility, clinical sequence, and technique.",
+            "<color=#7DD3FC><b>Key Takeaway:</b></color> No procedural deviations were recorded across briefing, sterility, sequence, or technique in this run. Review this session summary with your Clinical Instructor.",
             9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.92f, 0.96f, 1f, 1f), font);
         SetBetaAnchors(c.betaP3TakeawayText.rectTransform, 0.024f, 0.06f, 0.976f, 0.54f);
         c.betaP3TakeawayText.enableAutoSizing = true;
@@ -901,10 +883,10 @@ public class SummaryScreenController : MonoBehaviour
         string[] pillarNames = { "STERILITY  <color=#94A3B8>(Primary)</color>", "SEQUENCE", "TECHNIQUE", "COMMUNICATION" };
         string[] pillarDefaults =
         {
-            "Sterile field maintained throughout — cotton balls were used once and discarded in the basin, and instruments remained on sterile surfaces.",
-            "All procedural stages followed validated clinical order — consent first, clean-to-dirty strokes, proper antiseptic sequence, and ordered draping.",
-            "Clean technical execution — downward single-pass strokes, proper forceps transfer, targeted water wash, two-handed draping, and accurate 6-slot setup.",
-            "Therapeutic consent statement delivered — clear student nurse role disclosure, two-way patient ID check, and reassuring sensory explanation."
+            "Sterile field kept intact. Each cotton ball was used once and discarded in the waste basin, and instruments stayed over the sterile field.",
+            "Consent was obtained before touching instruments, strokes followed the clean-to-dirty order, and drapes were placed in the correct order.",
+            "Technique followed the validated protocol — downward wiping on directional zones (either direction on mons pubis, single touch on anus), proper forceps transfer, targeted water pouring, two-handed draping, and accurate 6-slot Mayo setup.",
+            "Exemplary Therapeutic Communication. The selected phrases included a role introduction, patient identity verification, reassurance, and preparation for the sensations of the procedure."
         };
 
         for (int i = 0; i < 4; i++)
@@ -1112,23 +1094,108 @@ public class SummaryScreenController : MonoBehaviour
         return btn;
     }
 
+    private static TMP_Text CreateBetaScrollableBodyText(
+        Transform cardParent,
+        string namePrefix,
+        Vector2 anchorMin,
+        Vector2 anchorMax,
+        string defaultText,
+        Sprite roundedSprite,
+        TMP_FontAsset font)
+    {
+        var scrollObj = CreateBetaRect($"{namePrefix}_ScrollView", cardParent, anchorMin, anchorMax);
+        var scrollBg = scrollObj.AddComponent<Image>();
+        scrollBg.color = new Color(0f, 0f, 0f, 0f);
+        scrollBg.raycastTarget = true;
+
+        var scrollRect = scrollObj.AddComponent<ScrollRect>();
+        scrollRect.horizontal = false;
+        scrollRect.vertical = true;
+        scrollRect.movementType = ScrollRect.MovementType.Clamped;
+        scrollRect.scrollSensitivity = 24f;
+        scrollRect.inertia = true;
+        scrollRect.decelerationRate = 0.135f;
+
+        var viewport = CreateBetaRect("Viewport", scrollObj.transform, new Vector2(0f, 0f), new Vector2(0.955f, 1f));
+        viewport.AddComponent<RectMask2D>();
+        scrollRect.viewport = viewport.GetComponent<RectTransform>();
+
+        var content = new GameObject("Content", typeof(RectTransform));
+        content.transform.SetParent(viewport.transform, false);
+        var contentRt = content.GetComponent<RectTransform>();
+        contentRt.anchorMin = new Vector2(0f, 1f);
+        contentRt.anchorMax = new Vector2(1f, 1f);
+        contentRt.pivot = new Vector2(0.5f, 1f);
+        contentRt.anchoredPosition = Vector2.zero;
+        contentRt.sizeDelta = Vector2.zero;
+
+        var fitter = content.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        var vlg = content.AddComponent<VerticalLayoutGroup>();
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = true;
+        vlg.childForceExpandWidth = true;
+        vlg.childForceExpandHeight = false;
+        vlg.padding = new RectOffset(0, 6, 0, 6);
+
+        var bodyTxt = CreateBetaTMP(
+            content.transform,
+            "BodyText",
+            defaultText,
+            9.2f,
+            FontStyles.Normal,
+            TextAlignmentOptions.TopLeft,
+            new Color(0.90f, 0.95f, 0.99f, 1f),
+            font);
+        bodyTxt.enableAutoSizing = false;
+        bodyTxt.fontSize = 9.2f;
+        bodyTxt.lineSpacing = 3.5f;
+        bodyTxt.textWrappingMode = TextWrappingModes.Normal;
+        bodyTxt.overflowMode = TextOverflowModes.Overflow;
+
+        scrollRect.content = contentRt;
+
+        // Vertical slider scrollbar along right edge (auto-hides when content fits cleanly)
+        var sbObj = CreateBetaRect("VerticalScrollbar", scrollObj.transform, new Vector2(0.968f, 0f), new Vector2(1f, 1f));
+        var trackImg = AddBetaRoundedImage(sbObj, new Color(0.10f, 0.16f, 0.25f, 0.78f), roundedSprite, false);
+        trackImg.raycastTarget = true;
+
+        var slidingArea = CreateBetaRect("SlidingArea", sbObj.transform, new Vector2(0f, 0.02f), new Vector2(1f, 0.98f));
+        var handleObj = CreateBetaRect("Handle", slidingArea.transform, new Vector2(0f, 0f), new Vector2(1f, 1f));
+        var handleImg = AddBetaRoundedImage(handleObj, new Color(0.32f, 0.68f, 0.92f, 0.92f), roundedSprite, false);
+        handleImg.raycastTarget = true;
+
+        var scrollbar = sbObj.AddComponent<Scrollbar>();
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        scrollbar.handleRect = handleObj.GetComponent<RectTransform>();
+        scrollbar.targetGraphic = handleImg;
+
+        scrollRect.verticalScrollbar = scrollbar;
+        scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+        scrollRect.verticalScrollbarSpacing = 4f;
+
+        return bodyTxt;
+    }
+
     private void PopulateBetaDashboard(CommunicationDebriefData debrief, List<EvaluationEvent> events)
     {
         var activeEvents = events ?? GetEvaluationEvents();
 
-        int affectedCottons = GetAffectedCottonCount();
-        if (affectedCottons == 0)
+        // Dropped cotton count tracks actual outside-basin cotton drops only (never reused cotton balls).
+        int droppedCottons = CountViolations(activeEvents, ClinicalViolationType.Contaminated_Drop_Outside_Basin);
+        if (droppedCottons == 0)
         {
-            affectedCottons = CountViolations(activeEvents,
-                ClinicalViolationType.Reused_Cotton_Ball,
-                ClinicalViolationType.Contaminated_Drop_Outside_Basin);
+            int fallbackDrops = GetAffectedCottonCount();
+            if (fallbackDrops > 0 && CountViolations(activeEvents, ClinicalViolationType.Reused_Cotton_Ball) == 0)
+                droppedCottons = fallbackDrops;
         }
 
         // Run Tree 1 (Communication) + Trees 2 & 3 (4-Pillar & Cross-Pillar Feedback).
         var commFeedback = BuildCommunicationFeedback(debrief, activeEvents);
-        feedbackReport = SummaryFeedbackEngine.GenerateReport(matrixResult, activeEvents, commFeedback, affectedCottons);
+        feedbackReport = SummaryFeedbackEngine.GenerateReport(matrixResult, activeEvents, commFeedback, droppedCottons);
 
-        // Page 1 header: tool drops pill
         int totalDrops = GetTotalToolDropCount();
         var dropEntries = GetToolDropBreakdownEntries();
         if (totalDrops == 0 && dropEntries.Count == 0)
@@ -1144,31 +1211,17 @@ public class SummaryScreenController : MonoBehaviour
             }
         }
 
-        if (totalDrops <= 0)
-        {
-            SetPill(betaToolsDroppedPillBg, betaToolsDroppedPillText, "Tools Dropped - 0", ColGreenBright, ColGreenPillBg);
-        }
-        else
-        {
-            string dropLabel = $"Tools Dropped - {totalDrops}";
-            if (dropEntries.Count > 0)
-            {
-                var topTools = dropEntries.Take(2).Select(d => $"{d.toolName} {d.dropCount}x").ToList();
-                if (dropEntries.Count > 2) topTools.Add($"and {dropEntries.Count - 2} more");
-                dropLabel = $"Tools Dropped - {totalDrops} ({string.Join(", ", topTools)})";
-            }
-            SetPill(betaToolsDroppedPillBg, betaToolsDroppedPillText, dropLabel, ColRedBright, ColRedPillBg);
-        }
+        if (betaToolsDroppedPillBg != null) betaToolsDroppedPillBg.gameObject.SetActive(false);
 
-        // Page 1: session activity overview
+        // Page 1: purely factual run record
         PopulateBetaDialogueSection(debrief, activeEvents, commFeedback);
-        PopulateBetaPerinealSection(activeEvents, affectedCottons);
+        PopulateBetaPerinealSection(activeEvents, droppedCottons);
         PopulateBetaDrapingAndTableSection(activeEvents, dropEntries, totalDrops);
 
         // Page 2: communication profile
         PopulateBetaPage2Communication(debrief, commFeedback);
 
-        // Page 3: clinical competency profile
+        // Page 3: session profile
         PopulateBetaPage3Competency(feedbackReport);
     }
 
@@ -1212,9 +1265,7 @@ public class SummaryScreenController : MonoBehaviour
 
     private void PopulateBetaDialogueSection(CommunicationDebriefData debrief, List<EvaluationEvent> events, CommunicationFeedbackResult commFeedback)
     {
-        var comm = commFeedback ?? BuildCommunicationFeedback(debrief, events);
-        GetCompetencyColors(comm.level, out Color tierFg, out Color tierBg);
-        SetPill(betaDialogueTierPillBg, betaDialogueTierPillText, comm.levelLabel, tierFg, tierBg);
+        if (betaDialogueTierPillBg != null) betaDialogueTierPillBg.gameObject.SetActive(false);
 
         if (betaDialogueSentenceText != null)
         {
@@ -1226,12 +1277,25 @@ public class SummaryScreenController : MonoBehaviour
 
         if (betaDialogueFeedbackText != null)
         {
-            bool earlyToolTouch = CountViolations(events, ClinicalViolationType.Tool_Handled_Before_Consent) > 0;
-            string earlyNote = earlyToolTouch ? "  <color=#F87171>(Instrument handled before consent)</color>" : string.Empty;
-            string accentHex = comm.level == CompetencyLevel.Optimal ? "#34D399"
-                : (comm.level == CompetencyLevel.Suboptimal ? "#FBBF24" : "#F87171");
-            betaDialogueFeedbackText.text =
-                $"<color={accentHex}><b>Profile:</b></color> <b>{comm.archetypeTitle}</b> — {comm.rationale}{earlyNote}";
+            // Page 1 shows factual Step 1 catches only (no communication feedback paragraphs).
+            var earlyCatches = new List<string>();
+            if (events != null)
+            {
+                foreach (var e in events)
+                {
+                    if (e == null || e.isCorrect) continue;
+                    if (e.violationType == ClinicalViolationType.Tool_Handled_Before_Consent.ToString())
+                    {
+                        string item = CleanToolDropName(e);
+                        earlyCatches.Add($"Handled {item} before completing patient briefing");
+                    }
+                }
+            }
+
+            var grouped = GroupBulletsAll(earlyCatches);
+            betaDialogueFeedbackText.text = grouped.Count > 0
+                ? string.Join("   ", grouped)
+                : string.Empty;
         }
     }
 
@@ -1277,7 +1341,7 @@ public class SummaryScreenController : MonoBehaviour
             }
             else if (comm.level == CompetencyLevel.Optimal)
             {
-                sb.Append("\n<color=#34D399><b>✓ Strength:</b></color> Maintain this clear, patient-centered consent sequence in skills lab practice.");
+                sb.Append("\n<color=#34D399><b>✓ Recorded:</b></color> All three briefing elements (role introduction, two-way patient ID verification, and sensory preparation) were included in this run.");
             }
 
             betaP2DebriefBodyText.text = sb.ToString();
@@ -1298,7 +1362,7 @@ public class SummaryScreenController : MonoBehaviour
         if (betaP3TakeawayText != null)
         {
             betaP3TakeawayText.text =
-                $"<color=#7DD3FC><b>Key Clinical Takeaway:</b></color> {report.keyClinicalTakeaway}";
+                $"<color=#7DD3FC><b>Key Takeaway:</b></color> {report.keyClinicalTakeaway}";
         }
 
         // 2x2 Grid: Sterility (Primary), Sequence, Technique, Communication
@@ -1412,15 +1476,15 @@ public class SummaryScreenController : MonoBehaviour
         return string.Join(" ", parts);
     }
 
-    private void PopulateBetaPerinealSection(List<EvaluationEvent> events, int affectedCottons)
+    private void PopulateBetaPerinealSection(List<EvaluationEvent> events, int droppedCottons)
     {
-        Color cottonFg = affectedCottons == 0 ? ColGreenBright : ColRedBright;
-        Color cottonBg = affectedCottons == 0 ? ColGreenPillBg : ColRedPillBg;
-        SetPill(betaCottonPillBg, betaCottonPillText, $"Cotton Dropped - {affectedCottons}", cottonFg, cottonBg);
+        if (betaCottonPillBg != null) betaCottonPillBg.gameObject.SetActive(false);
 
         if (betaPerinealBodyText == null) return;
 
         var rawFaults = new List<string>();
+        int loggedCottonDrops = 0;
+
         foreach (var e in events)
         {
             if (e == null || e.isCorrect) continue;
@@ -1435,20 +1499,18 @@ public class SummaryScreenController : MonoBehaviour
                 string detail = CleanFaultText(e.detail);
                 rawFaults.Add(!string.IsNullOrEmpty(detail)
                     ? detail
-                    : "Wiped upward in reverse direction (wipe top to bottom)");
+                    : "Wiped directional stroke in reverse (top to bottom required)");
             }
             else if (e.violationType == ClinicalViolationType.Wrong_Washing_Area.ToString())
             {
                 string detail = CleanFaultText(e.detail);
                 if (string.IsNullOrEmpty(detail)) detail = CleanFaultText(e.action);
-                if (!detail.StartsWith("Poured", StringComparison.OrdinalIgnoreCase) &&
-                    !detail.StartsWith("Water", StringComparison.OrdinalIgnoreCase))
+                if (!detail.StartsWith("Water Wash", StringComparison.OrdinalIgnoreCase) &&
+                    !detail.StartsWith("Antiseptic Rinse", StringComparison.OrdinalIgnoreCase))
                 {
-                    detail = $"Water Wash: Poured onto {detail} instead of perineum";
-                }
-                else if (!detail.StartsWith("Water Wash:", StringComparison.OrdinalIgnoreCase))
-                {
-                    detail = $"Water Wash: {detail}";
+                    detail = detail.StartsWith("Poured", StringComparison.OrdinalIgnoreCase)
+                        ? $"Water Wash: {detail}"
+                        : $"Water Wash: Poured onto {detail} instead of perineum";
                 }
                 rawFaults.Add(detail);
             }
@@ -1460,82 +1522,131 @@ public class SummaryScreenController : MonoBehaviour
             else if (e.violationType == ClinicalViolationType.Forceps_Transfer_Error.ToString())
             {
                 string detail = CleanFaultText(e.detail);
+                string action = CleanFaultText(e.action);
+                bool isJarError =
+                    (!string.IsNullOrEmpty(detail) && (detail.IndexOf("Handling", StringComparison.OrdinalIgnoreCase) >= 0 || detail.IndexOf("jar", StringComparison.OrdinalIgnoreCase) >= 0 || detail.IndexOf("Iodine_", StringComparison.OrdinalIgnoreCase) >= 0)) ||
+                    (!string.IsNullOrEmpty(action) && (action.IndexOf("Handling", StringComparison.OrdinalIgnoreCase) >= 0 || action.IndexOf("jar", StringComparison.OrdinalIgnoreCase) >= 0));
+                if (isJarError)
+                {
+                    rawFaults.Add(!string.IsNullOrEmpty(detail) && detail.IndexOf("jar", StringComparison.OrdinalIgnoreCase) >= 0
+                        ? detail
+                        : "Placed Handling forceps inside cotton jar (use Pickup forceps)");
+                }
+                else
+                {
+                    rawFaults.Add(!string.IsNullOrEmpty(detail)
+                        ? $"Used Pickup forceps on perineum ({detail})"
+                        : "Used Pickup forceps on perineum (use Handling forceps)");
+                }
+            }
+            else if (e.violationType == ClinicalViolationType.Reused_Cotton_Ball.ToString())
+            {
+                string detail = CleanFaultText(e.detail);
                 rawFaults.Add(!string.IsNullOrEmpty(detail)
-                    ? $"Used Pickup forceps on perineum ({detail})"
-                    : "Used Pickup forceps instead of Handling forceps");
+                    ? detail
+                    : "Reused a previously used cotton ball");
+            }
+            else if (e.violationType == ClinicalViolationType.Contaminated_Drop_Outside_Basin.ToString())
+            {
+                loggedCottonDrops++;
+                rawFaults.Add("Cotton ball dropped outside waste basin");
             }
             else if (e.violationType == ClinicalViolationType.Floor_Drop_Instrument.ToString() && e.step >= 2 && e.step <= 5)
             {
                 string toolName = CleanToolDropName(e);
                 if (toolName.IndexOf("cotton", StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    rawFaults.Add($"Tool Dropped: {toolName}");
+                    rawFaults.Add($"CRITICAL — Instrument dropped on floor: {toolName}");
                 }
             }
         }
 
-        var bullets = GroupAndCapBullets(rawFaults, 4);
+        if (loggedCottonDrops == 0 && droppedCottons > 0)
+        {
+            for (int i = 0; i < droppedCottons; i++)
+                rawFaults.Add("Cotton ball dropped outside waste basin");
+        }
+
+        var bullets = GroupBulletsAll(rawFaults);
         if (bullets.Count == 0)
         {
             betaPerinealBodyText.text =
-                "<color=#34D399><b>✓ Clean Perineal Execution</b></color>\n" +
-                "• All 9 cleansing strokes followed the anatomical sequence.\n" +
-                "• Warm water wash and antiseptic rinse stayed on target.";
+                "<color=#34D399><b>✓ No Cleaning Deviations Recorded</b></color>\n" +
+                "• All 9 cleansing strokes (7.5% scrub and 10% paint), warm water wash, and antiseptic rinse were completed.";
         }
         else
         {
             betaPerinealBodyText.text =
-                "<color=#F87171><b>Recorded Cleaning Observations:</b></color>\n" +
+                "<color=#F87171><b>Recorded Cleaning Catches:</b></color>\n" +
                 string.Join("\n", bullets);
         }
+
+        ResetParentScrollToTop(betaPerinealBodyText);
     }
 
     private void PopulateBetaDrapingAndTableSection(List<EvaluationEvent> events, List<ToolDropSummaryEntry> dropEntries, int totalDrops)
     {
-        var rawCatches = new List<string>();
-        bool hasCriticalMayo = false;
+        if (betaDrapingTablePillBg != null) betaDrapingTablePillBg.gameObject.SetActive(false);
+
+        var drapeAndDropCatches = new List<string>();
+        var tablePrepLines = new List<string>();
+        string tablePrepCompletedDetail = null;
 
         foreach (var e in events)
         {
-            if (e == null || e.isCorrect) continue;
+            if (e == null) continue;
+
+            if (e.isCorrect)
+            {
+                if (!string.IsNullOrEmpty(e.action) &&
+                    e.action.IndexOf("Mayo table setup confirmed", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    !string.IsNullOrEmpty(e.detail))
+                {
+                    tablePrepCompletedDetail = CleanFaultText(e.detail);
+                }
+                continue;
+            }
 
             if (e.violationType == ClinicalViolationType.Out_Of_Order_Drape.ToString())
             {
-                rawCatches.Add(FormatOutOfOrderDrapeCatch(e.detail, e.action));
+                drapeAndDropCatches.Add(FormatOutOfOrderDrapeCatch(e.detail, e.action));
             }
             else if (e.violationType == ClinicalViolationType.One_Handed_Drape_Violation.ToString())
             {
                 bool isMayo = (!string.IsNullOrEmpty(e.detail) && e.detail.IndexOf("Mayo", StringComparison.OrdinalIgnoreCase) >= 0) ||
                               (!string.IsNullOrEmpty(e.action) && e.action.IndexOf("Mayo", StringComparison.OrdinalIgnoreCase) >= 0);
-                rawCatches.Add(isMayo
-                    ? "Draping: Unfolded Mayo Stand drape with 1 hand"
-                    : "Draping: Unfolded mother drape with 1 hand");
+                drapeAndDropCatches.Add(isMayo
+                    ? "Draping: Handled Mayo Stand drape with 1 hand"
+                    : "Draping: Handled mother drape with 1 hand");
             }
             else if (e.violationType == ClinicalViolationType.Unsterile_Mayo_Placement_Violation.ToString())
             {
-                hasCriticalMayo = true;
                 string detail = CleanFaultText(e.detail);
-                rawCatches.Add(!string.IsNullOrEmpty(detail)
+                drapeAndDropCatches.Add(!string.IsNullOrEmpty(detail)
                     ? $"CRITICAL — Mayo Stand: {detail}"
-                    : "CRITICAL — Mayo Stand: Placed instrument on bare undraped tray");
+                    : "CRITICAL — Mayo Stand: Placed instrument before draping the Mayo stand");
             }
             else if (e.violationType == ClinicalViolationType.Incorrect_Table_Slot.ToString())
             {
                 string detail = CleanFaultText(e.detail);
-                if (!string.IsNullOrEmpty(detail) && detail.Contains(";"))
+                if (!string.IsNullOrEmpty(detail) && detail.StartsWith("Try ", StringComparison.OrdinalIgnoreCase))
+                {
+                    tablePrepLines.Add($"• Table Prep ({detail})");
+                }
+                else if (!string.IsNullOrEmpty(detail) && detail.Contains(";"))
                 {
                     foreach (var part in detail.Split(';'))
                     {
                         string trimmed = part.Trim();
                         if (!string.IsNullOrEmpty(trimmed))
-                            rawCatches.Add($"Table Prep: {trimmed}");
+                            tablePrepLines.Add($"• Table Prep: {trimmed}");
                     }
                 }
                 else
                 {
-                    rawCatches.Add(!string.IsNullOrEmpty(detail)
-                        ? $"Table Prep: {detail}"
-                        : "Table Prep: Misplaced instrument on Mayo tray");
+                    tablePrepLines.Add(!string.IsNullOrEmpty(detail)
+                        ? $"• Table Prep: {detail}"
+                        : "• Table Prep: Misplaced instrument on Mayo tray");
                 }
             }
             else if (e.violationType == ClinicalViolationType.Floor_Drop_Instrument.ToString() && (e.step >= 6 || e.step == 0))
@@ -1543,51 +1654,99 @@ public class SummaryScreenController : MonoBehaviour
                 string toolName = CleanToolDropName(e);
                 if (toolName.IndexOf("cotton", StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    rawCatches.Add($"Tool Dropped: {toolName}");
+                    drapeAndDropCatches.Add($"CRITICAL — Instrument dropped on floor: {toolName}");
                 }
             }
         }
 
-        // If tool drops were recorded in ToolDropCounts/toolDropBreakdown but not already captured as step 6/7 events
-        bool hasDropLine = rawCatches.Any(c => c.StartsWith("Tool Dropped:", StringComparison.OrdinalIgnoreCase));
-        if (!hasDropLine && totalDrops > 0 && dropEntries != null && dropEntries.Count > 0)
+        // If tool drops were recorded in toolDropBreakdown without matching Step 6/7 events, show them too.
+        bool hasAnyDropInEvents = events != null && events.Any(e => e != null && !e.isCorrect && e.violationType == ClinicalViolationType.Floor_Drop_Instrument.ToString());
+        if (!hasAnyDropInEvents && totalDrops > 0 && dropEntries != null && dropEntries.Count > 0)
         {
-            var summaryParts = dropEntries.Take(3).Select(d => $"{d.toolName} {d.dropCount}x");
-            rawCatches.Add($"Tools Dropped: {string.Join(", ", summaryParts)}");
-        }
-
-        int issueCount = rawCatches.Count;
-        if (hasCriticalMayo)
-        {
-            SetPill(betaDrapingTablePillBg, betaDrapingTablePillText, "CRITICAL", Color.white, ColCriticalBg);
-        }
-        else if (issueCount == 0)
-        {
-            SetPill(betaDrapingTablePillBg, betaDrapingTablePillText, "Optimal", ColGreenBright, ColGreenPillBg);
-        }
-        else
-        {
-            SetPill(betaDrapingTablePillBg, betaDrapingTablePillText,
-                $"{issueCount} Issue{(issueCount == 1 ? "" : "s")}",
-                ColAmberBright, ColAmberPillBg);
+            foreach (var d in dropEntries)
+            {
+                if (d == null || d.dropCount <= 0) continue;
+                for (int i = 0; i < d.dropCount; i++)
+                    drapeAndDropCatches.Add($"CRITICAL — Instrument dropped on floor: {d.toolName}");
+            }
         }
 
         if (betaDrapingTableBodyText == null) return;
 
-        var bullets = GroupAndCapBullets(rawCatches, 4);
-        if (bullets.Count == 0)
+        var finalBullets = GroupBulletsAll(drapeAndDropCatches);
+        if (tablePrepLines.Count > 0)
         {
+            finalBullets.AddRange(tablePrepLines);
+            if (!string.IsNullOrEmpty(tablePrepCompletedDetail))
+            {
+                finalBullets.Add($"<color=#34D399>• Table Prep ({tablePrepCompletedDetail})</color>");
+            }
+        }
+
+        if (finalBullets.Count == 0)
+        {
+            string tableDoneLine = !string.IsNullOrEmpty(tablePrepCompletedDetail)
+                ? $"• Table Prep ({tablePrepCompletedDetail})."
+                : "• All 6 surgical instruments were confirmed in their designated slots.";
             betaDrapingTableBodyText.text =
-                "<color=#34D399><b>✓ Draping & Table Setup Optimal</b></color>\n" +
-                "• All 4 mother zones & Mayo Stand draped in sterile order.\n" +
-                "• All 6 surgical instruments locked in their designated slots.";
+                "<color=#34D399><b>✓ No Draping or Setup Deviations Recorded</b></color>\n" +
+                "• All 4 mother zones and the Mayo stand were draped in order.\n" +
+                tableDoneLine;
         }
         else
         {
             betaDrapingTableBodyText.text =
-                "<color=#F87171><b>Recorded Setup Observations:</b></color>\n" +
-                string.Join("\n", bullets);
+                "<color=#F87171><b>Recorded Draping & Setup Catches:</b></color>\n" +
+                string.Join("\n", finalBullets);
         }
+
+        ResetParentScrollToTop(betaDrapingTableBodyText);
+    }
+
+    private static void ResetParentScrollToTop(TMP_Text bodyText)
+    {
+        if (bodyText == null) return;
+        var scrollRect = bodyText.GetComponentInParent<ScrollRect>();
+        if (scrollRect == null) return;
+        Canvas.ForceUpdateCanvases();
+        if (scrollRect.content != null)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(scrollRect.content);
+        }
+        scrollRect.verticalNormalizedPosition = 1f;
+    }
+
+    private static List<string> GroupBulletsAll(List<string> items)
+    {
+        var result = new List<string>();
+        if (items == null || items.Count == 0) return result;
+
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var orderedKeys = new List<string>();
+        var displayMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in items)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string key = raw.Trim();
+            if (!counts.ContainsKey(key))
+            {
+                counts[key] = 0;
+                orderedKeys.Add(key);
+                displayMap[key] = key;
+            }
+            counts[key]++;
+        }
+
+        for (int i = 0; i < orderedKeys.Count; i++)
+        {
+            string k = orderedKeys[i];
+            int c = counts[k];
+            string label = displayMap[k];
+            result.Add(c > 1 ? $"• {label} <color=#FBBF24>({c}x)</color>" : $"• {label}");
+        }
+
+        return result;
     }
 
     private static string FormatOutOfOrderDrapeCatch(string detail, string action)

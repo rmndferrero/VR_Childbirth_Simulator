@@ -366,21 +366,20 @@ public class VRDemoGameManager : MonoBehaviour
         {
             penalizedMistakes.Add(mistakeSignature);
             string readable = string.IsNullOrEmpty(customDetails) ? violationName : $"{violationName} ({customDetails})";
-            mistakeLog.Add($"Step {(int)currentSimulationPhase}: {readable} (-{penalty} pts)");
+            mistakeLog.Add($"Step {(int)currentSimulationPhase}: {readable}");
 
             totalStandardDeductions += Mathf.Max(0, penalty);
             RecalculateCurrentScore();
             if (showHudWarning)
             {
-                ShowWarning($"Violation: {readable} (-{penalty} pts)");
+                ShowWarning($"Caution: {readable}");
             }
-            Debug.Log($"[Scoring Engine] Violation '{violationType}' recorded. Deducted {penalty} pts. Remaining Score: {currentScore}");
+            Debug.Log($"[Scoring Engine] Violation '{violationType}' recorded.");
         }
     }
 
     /// <summary>
     /// Records an incorrect antiseptic selection (7.5% vs 10%, or dipping before rinse).
-    /// Tiers: 0 -> 0, 1-3 -> -5 pts, 4+ -> -10 pts total.
     /// </summary>
     public void RecordWrongAntisepticMistake(
         AntisepticType attemptedAntiseptic,
@@ -408,16 +407,14 @@ public class VRDemoGameManager : MonoBehaviour
         if (delta > 0)
         {
             RecalculateCurrentScore();
-            mistakeLog.Add(
-                $"Step {(int)currentSimulationPhase}: Wrong Antiseptic ({detail}) " +
-                $"(Attempts: {wrongAntisepticMistakeCount}, Tier: -{nextTier} pts, -{delta} pts)");
+            mistakeLog.Add($"Step {(int)currentSimulationPhase}: Wrong Antiseptic ({detail})");
         }
 
         string warning = !string.IsNullOrEmpty(customWarning)
             ? customWarning
-            : $"Wrong Antiseptic: Use {expectedLabel} (Mistake #{wrongAntisepticMistakeCount}, -{nextTier} pts tier).";
+            : $"Wrong Antiseptic: Use {expectedLabel}.";
         ShowWarning(warning);
-        Debug.Log($"[Scoring Engine] Wrong Antiseptic #{wrongAntisepticMistakeCount}: {detail}, tier=-{nextTier} (delta=-{delta}). Score={currentScore}");
+        Debug.Log($"[Scoring Engine] Wrong Antiseptic #{wrongAntisepticMistakeCount}: {detail}.");
     }
 
     public void RecordMistake(string wrongToolOrAction, int penalty = 5)
@@ -429,16 +426,16 @@ public class VRDemoGameManager : MonoBehaviour
         {
             penalizedMistakes.Add(mistakeSignature);
             string readable = wrongToolOrAction.Replace('_', ' ');
-            mistakeLog.Add($"Step {(int)currentSimulationPhase}: {readable} (-{penalty} pts)");
+            mistakeLog.Add($"Step {(int)currentSimulationPhase}: {readable}");
 
             totalStandardDeductions += Mathf.Max(0, penalty);
             RecalculateCurrentScore();
-            ShowWarning($"Mistake: {readable} (-{penalty} pts)");
-            Debug.Log($"[Scoring Engine] Deducted {penalty} pts for '{wrongToolOrAction}'. Remaining Score: {currentScore}");
+            ShowWarning($"Caution: {readable}");
+            Debug.Log($"[Scoring Engine] Recorded '{wrongToolOrAction}'.");
         }
     }
 
-    // Counts each unique CottonState instance ID once across reuse and outside-basin drops.
+    // Counts each unique CottonState instance ID dropped outside the waste basin.
     public void RecordCottonBallMistake(
         int cottonInstanceId,
         ClinicalViolationType violationType,
@@ -456,16 +453,14 @@ public class VRDemoGameManager : MonoBehaviour
         if (isNewCotton)
         {
             RecalculateCurrentScore();
-            mistakeLog.Add(
-                $"Step {(int)currentSimulationPhase}: {actionText} " +
-                $"(Affected cottons: {affectedCottonIds.Count}, Cotton tier: -{nextTier} pts{(delta > 0 ? $", -{delta} pts" : "")})");
+            mistakeLog.Add($"Step {(int)currentSimulationPhase}: {actionText}");
         }
 
         string warning = !string.IsNullOrEmpty(customWarning)
             ? customWarning
-            : $"Cotton Handling Caution: {actionText} ({affectedCottonIds.Count} affected, -{nextTier} pts tier).";
+            : $"Cotton Handling Caution: {actionText}.";
         ShowWarning(warning);
-        Debug.Log($"[Scoring Engine] Cotton Mistake ({violationType}) id={cottonInstanceId}, uniqueCount={affectedCottonIds.Count}, tier=-{nextTier} (delta=-{delta}). Score={currentScore}");
+        Debug.Log($"[Scoring Engine] Cotton Mistake ({violationType}) id={cottonInstanceId}, count={affectedCottonIds.Count}.");
     }
 
     public void RecordDropPenalty(string itemID, string customWarning = "")
@@ -481,7 +476,7 @@ public class VRDemoGameManager : MonoBehaviour
             // Mask sign bit rather than Mathf.Abs to avoid OverflowException when GetHashCode() == int.MinValue.
             RecordCottonBallMistake(
                 (itemID + "_" + affectedCottonIds.Count).GetHashCode() & 0x7FFFFFFF,
-                matrixViolation,
+                ClinicalViolationType.Contaminated_Drop_Outside_Basin,
                 "Cotton ball dropped outside waste basin",
                 customWarning,
                 itemID);
@@ -500,16 +495,14 @@ public class VRDemoGameManager : MonoBehaviour
         EvaluationLogger.Instance.LogViolation(matrixViolation, $"Dropped {displayName}", displayName, delta, delta > 0);
 
         RecalculateCurrentScore();
-        mistakeLog.Add(
-            $"Step {(int)currentSimulationPhase}: Dropped {displayName} on floor/unsterile surface " +
-            $"(Total tool drops: {totalToolDropCount}, Tool tier: -{nextTier} pts{(delta > 0 ? $", -{delta} pts" : "")})");
+        mistakeLog.Add($"Step {(int)currentSimulationPhase}: Dropped {displayName} on floor/unsterile surface");
 
         string warning = !string.IsNullOrEmpty(customWarning)
             ? customWarning
-            : $"Sterile Violation: '{displayName}' dropped! Return instruments to the sterile tray.";
+            : $"Sterile Caution: '{displayName}' dropped. Return instruments to the sterile tray.";
 
         ShowWarning(warning);
-        Debug.Log($"[Scoring Engine] Tool Drop ({displayName}): totalDrops={totalToolDropCount}, tier=-{nextTier} (delta=-{delta}). Remaining Score: {currentScore}");
+        Debug.Log($"[Scoring Engine] Tool Drop ({displayName}): totalDrops={totalToolDropCount}.");
     }
 
     public void CheckHeldToolHazard(string heldToolID)
@@ -529,13 +522,14 @@ public class VRDemoGameManager : MonoBehaviour
         LastCompletedRecord = currentRecord;
         LastDebrief = communicationDebrief;
         LastRubric = scoringRubric;
-        currentRecord.finalScore = Mathf.Clamp(currentScore, 0, 100);
+        // Omit legacy penalty scores from persisted JSON to stay aligned with the non-graded Decision Matrix model.
+        currentRecord.finalScore = 0;
         currentRecord.mistakesMade = new List<string>(mistakeLog);
         currentRecord.affectedCottonBallCount = AffectedCottonBallCount;
-        currentRecord.cottonBallDeduction = CottonBallDeduction;
+        currentRecord.cottonBallDeduction = 0;
         currentRecord.totalToolDropCount = TotalToolDropCount;
-        currentRecord.toolDropDeduction = ToolDropDeduction;
-        currentRecord.totalDeductions = TotalDeductions;
+        currentRecord.toolDropDeduction = 0;
+        currentRecord.totalDeductions = 0;
         currentRecord.toolDropBreakdown = new List<ToolDropSummaryEntry>();
         foreach (var kvp in toolDropCounts)
         {
