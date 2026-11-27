@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>
-/// Violation categories emitted by the forward-chaining PerinealRuleEngine.
-/// Mapped cleanly by callers to ClinicalViolationType for DecisionMatrixEvaluator.
-/// </summary>
+// Violation types emitted by PerinealRuleEngine and mapped by callers to ClinicalViolationType.
 public enum PerinealRuleViolation
 {
     None = 0,
@@ -16,9 +13,6 @@ public enum PerinealRuleViolation
     IncompleteSwipe = 6
 }
 
-/// <summary>
-/// Deterministic consequence returned by PerinealRuleEngine.Evaluate.
-/// </summary>
 public enum PerinealRuleDecision
 {
     AwaitStart = 0,
@@ -29,11 +23,7 @@ public enum PerinealRuleDecision
     ResetAttempt = 5
 }
 
-/// <summary>
-/// Declarative equivalence group in the 9-ball Clean-to-Dirty clinical precedence sequence.
-/// Zones inside a paired stage may be performed in either order, provided all members complete
-/// before advancing to the next anatomical stage.
-/// </summary>
+// One stage in the 9-ball clean-to-dirty sequence. Paired zones in the same stage can be cleaned in either order.
 [Serializable]
 public sealed class PerinealStageRule
 {
@@ -53,9 +43,7 @@ public sealed class PerinealStageRule
     }
 }
 
-/// <summary>
-/// Per-zone kinematic and directional rules (e.g., bidirectional Mons Pubis vs top-to-bottom labia vs Anus tap).
-/// </summary>
+// Direction and contact rules for a single perineal stroke zone.
 [Serializable]
 public sealed class PerinealZoneRuleConfig
 {
@@ -74,10 +62,7 @@ public sealed class PerinealZoneRuleConfig
     public float reverseUpwardTolerance = 0.28f;
 }
 
-/// <summary>
-/// Complete Knowledge Base configuration consumed by PerinealRuleEngine.
-/// Created automatically with thesis-aligned defaults or populated from PerinealCareRuleSetSO.
-/// </summary>
+// Rule base configuration for PerinealRuleEngine (defaults or loaded from PerinealCareRuleSetSO).
 public sealed class PerinealRuleConfig
 {
     public PerinealStageRule[] stages;
@@ -140,9 +125,7 @@ public sealed class PerinealRuleConfig
     }
 }
 
-/// <summary>
-/// Working Memory snapshot fed into the Inference Engine on every cotton-to-zone evaluation step.
-/// </summary>
+// Snapshot of cotton, forceps, and stroke state passed into PerinealRuleEngine.Evaluate.
 public struct PerinealFactContext
 {
     public bool isHeldByPickupForceps;
@@ -169,9 +152,6 @@ public struct PerinealFactContext
     public int stageMistakes;
 }
 
-/// <summary>
-/// Explainable output emitted by PerinealRuleEngine for VR execution, UI hints, and Decision Matrix logging.
-/// </summary>
 public struct RuleEvaluationResult
 {
     public string ruleId;
@@ -189,11 +169,7 @@ public struct RuleEvaluationResult
     public bool shouldHighlightHint;
 }
 
-/// <summary>
-/// Deterministic Priority-Ordered Forward-Chaining Production System for the 9-Ball Perineal Care technique.
-/// Pure C# (zero UnityEngine dependency) so rules can be EditMode-verified independently and integrated
-/// cleanly with DecisionMatrixEvaluator via typed violations.
-/// </summary>
+// Priority-ordered forward-chaining rule engine for the 9-ball perineal care sequence (pure C#).
 public sealed class PerinealRuleEngine
 {
     public const string RuleForcepsTransfer = "R1_HANDLING_FORCEPS";
@@ -207,6 +183,11 @@ public sealed class PerinealRuleEngine
     public const string RuleContinuousSwipeReset = "R6A_CONTINUOUS_SWIPE_RESET";
     public const string RuleSwipeProgress = "R6B_SWIPE_PROGRESS";
     public const string RuleCompleteStroke = "R6C_COMPLETE_STROKE";
+
+    private const float PostCompletionWithdrawalGraceSeconds = 0.85f;
+    private const float MinActiveProgressEpsilon = 0.01f;
+    private const float InitialEntryProgressFloor = 0.05f;
+    private const float IncompleteThresholdMargin = 0.05f;
 
     private readonly PerinealRuleConfig config;
 
@@ -317,10 +298,10 @@ public sealed class PerinealRuleEngine
             shouldHighlightHint = facts.stageMistakes >= config.mistakesRequiredForHint
         };
 
-        // Priority 1/2: Single-use cotton rule (with brief withdrawal grace window on the just-finished zone)
+        // R2 / R2B: Single-use cotton rule with brief liftoff grace on the zone just finished.
         if (facts.isCottonUsed)
         {
-            if (facts.touchedZoneIndex == facts.lastCompletedZoneIndex && facts.secondsSinceLastCompletion < 0.85f)
+            if (facts.touchedZoneIndex == facts.lastCompletedZoneIndex && facts.secondsSinceLastCompletion < PostCompletionWithdrawalGraceSeconds)
             {
                 result.ruleId = RulePostCompletionWithdrawal;
                 result.decision = PerinealRuleDecision.IgnoreAlreadyCompleted;
@@ -336,7 +317,7 @@ public sealed class PerinealRuleEngine
             return result;
         }
 
-        // Priority 3: Repeat-zone idempotency guard
+        // R3: Ignore zones already cleaned in this pass.
         if (facts.completedZones != null && facts.completedZones.Contains(facts.touchedZoneIndex))
         {
             result.ruleId = RuleCompletedZoneGuard;
@@ -345,7 +326,7 @@ public sealed class PerinealRuleEngine
             return result;
         }
 
-        // Priority 4: Clean-to-Dirty / Topological Stage Sequence Rule
+        // R4: Enforce clean-to-dirty stage order.
         if (!IsZoneValidInStage(facts.touchedZoneIndex, facts.currentStageIndex, facts.completedZones))
         {
             result.ruleId = RuleStageSequence;
@@ -359,7 +340,7 @@ public sealed class PerinealRuleEngine
 
         PerinealZoneRuleConfig zoneCfg = config.GetZoneConfig(facts.touchedZoneIndex);
 
-        // Priority 5A: Tap-only target (Stroke 9: Anus)
+        // R5A: Final anus zone completes on contact.
         if (zoneCfg.isTapOnly || facts.degenerateTrackLength)
         {
             result.ruleId = RuleTapCompletion;
@@ -370,17 +351,15 @@ public sealed class PerinealRuleEngine
             return result;
         }
 
-        // Determine if this touch represents a fresh attempt on this zone
         bool sameActiveZone = facts.activeAttemptZoneIndex == facts.touchedZoneIndex;
         bool timedOutInProgress = sameActiveZone && facts.hasActiveEntry && facts.contactGapSeconds > zoneCfg.maxContactGapSeconds;
-        bool freshAttempt = !sameActiveZone || !facts.hasActiveEntry || facts.currentProgress <= 0.01f || timedOutInProgress;
+        bool freshAttempt = !sameActiveZone || !facts.hasActiveEntry || facts.currentProgress <= MinActiveProgressEpsilon || timedOutInProgress;
 
         if (freshAttempt)
         {
             return EvaluateFreshEntry(facts, zoneCfg, timedOutInProgress);
         }
 
-        // Priority 5C / 6: Continuous wipe validation on an in-progress attempt
         return EvaluateInProgressSwipe(facts, zoneCfg);
     }
 
@@ -402,7 +381,7 @@ public sealed class PerinealRuleEngine
                 result.decision = PerinealRuleDecision.AdvanceProgress;
                 result.resolvedReverseDirection = false;
                 result.resolvedEntryRawT = facts.clampedT;
-                result.updatedProgress = Math.Max(0.05f, facts.clampedT);
+                result.updatedProgress = Math.Max(InitialEntryProgressFloor, facts.clampedT);
                 result.updatedPassedMidpoint = IsInsideMidpointWindow(facts.rawT, zoneCfg);
                 result.clinicalRationale = "Bidirectional swipe initiated from Start endpoint corridor (Rule R5B).";
                 return result;
@@ -414,7 +393,7 @@ public sealed class PerinealRuleEngine
                 result.decision = PerinealRuleDecision.AdvanceProgress;
                 result.resolvedReverseDirection = true;
                 result.resolvedEntryRawT = facts.clampedT;
-                result.updatedProgress = Math.Max(0.05f, 1.0f - facts.clampedT);
+                result.updatedProgress = Math.Max(InitialEntryProgressFloor, 1.0f - facts.clampedT);
                 result.updatedPassedMidpoint = IsInsideMidpointWindow(facts.rawT, zoneCfg);
                 result.clinicalRationale = "Bidirectional swipe initiated from End endpoint corridor (Rule R5B).";
                 return result;
@@ -428,14 +407,14 @@ public sealed class PerinealRuleEngine
             return result;
         }
 
-        // Strict top-to-bottom directional track
+        // Unidirectional top-to-bottom track.
         if (facts.rawT <= zoneCfg.forwardStartMaxT)
         {
             result.ruleId = RuleDirectionalWipe;
             result.decision = PerinealRuleDecision.AdvanceProgress;
             result.resolvedReverseDirection = false;
             result.resolvedEntryRawT = facts.clampedT;
-            result.updatedProgress = Math.Max(0.05f, facts.clampedT);
+            result.updatedProgress = Math.Max(InitialEntryProgressFloor, facts.clampedT);
             result.updatedPassedMidpoint = IsInsideMidpointWindow(facts.rawT, zoneCfg);
             result.clinicalRationale = "Directional anterior-to-posterior swipe initiated from top Start endpoint (Rule R5C).";
             return result;
@@ -473,7 +452,7 @@ public sealed class PerinealRuleEngine
             shouldHighlightHint = facts.stageMistakes >= config.mistakesRequiredForHint
         };
 
-        // Directional reversal guard for strict unidirectional strokes
+        // Reject upward movement past the directional tolerance.
         if (!zoneCfg.allowBidirectional && effectiveT < facts.currentProgress - zoneCfg.reverseUpwardTolerance)
         {
             result.ruleId = RuleDirectionalWipe;
@@ -507,7 +486,7 @@ public sealed class PerinealRuleEngine
 
         result.ruleId = RuleSwipeProgress;
         result.decision = PerinealRuleDecision.AdvanceProgress;
-        result.updatedProgress = reachedThreshold ? Math.Min(candidateProgress, zoneCfg.requiredProgressThreshold - 0.05f) : candidateProgress;
+        result.updatedProgress = reachedThreshold ? Math.Min(candidateProgress, zoneCfg.requiredProgressThreshold - IncompleteThresholdMargin) : candidateProgress;
         result.clinicalRationale = "Tracking continuous cotton movement along anatomical stroke path (Rule R6B).";
         return result;
     }

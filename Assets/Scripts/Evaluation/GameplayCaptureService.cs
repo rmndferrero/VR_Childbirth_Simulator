@@ -56,6 +56,8 @@ public class GameplayCaptureService : MonoBehaviour
     private readonly Queue<Request> pending = new Queue<Request>();
     private readonly HashSet<string> capturedKeys = new HashSet<string>();
     private int captureCount;
+    private int sessionGeneration;
+    private bool isDestroyed;
     private Camera captureCamera;
     private RenderTexture renderTexture;
     private EvaluationLogger subscribedLogger;
@@ -85,13 +87,21 @@ public class GameplayCaptureService : MonoBehaviour
 
     private void OnDestroy()
     {
+        // Invalidate pending AsyncGPUReadback callbacks before releasing GPU resources.
+        isDestroyed = true;
+        sessionGeneration++;
         if (Instance == this) Instance = null;
         if (subscribedLogger != null)
         {
             subscribedLogger.OnEventLogged -= HandleEventLogged;
             subscribedLogger.OnSessionReset -= ResetSession;
         }
-        if (renderTexture != null) renderTexture.Release();
+        if (renderTexture != null)
+        {
+            renderTexture.Release();
+            Destroy(renderTexture);
+            renderTexture = null;
+        }
     }
 
     private void OnApplicationQuit()
@@ -125,8 +135,9 @@ public class GameplayCaptureService : MonoBehaviour
                 string dest = Path.Combine(SavedFolder, Path.GetFileName(kv.Value));
                 if (File.Exists(kv.Value))
                 {
-                    if (File.Exists(dest)) File.Delete(dest);
-                    File.Move(kv.Value, dest);
+                    // Copy + Delete succeeds across different volumes where File.Move fails.
+                    File.Copy(kv.Value, dest, true);
+                    File.Delete(kv.Value);
                 }
                 moved[kv.Key] = dest;
             }
@@ -146,6 +157,7 @@ public class GameplayCaptureService : MonoBehaviour
     {
         if (IsPersisted) return;
         IsDiscarded = true;
+        sessionGeneration++;
         pending.Clear();
         try
         {
@@ -161,6 +173,7 @@ public class GameplayCaptureService : MonoBehaviour
     public void ResetSession(string sessionId)
     {
         DiscardCaptures();   // previous unsaved session in this run
+        sessionGeneration++; // also invalidates in-flight callbacks when previous session was persisted
         IsPersisted = false;
         IsDiscarded = false;
         pending.Clear();
@@ -218,8 +231,11 @@ public class GameplayCaptureService : MonoBehaviour
 
         if (SystemInfo.supportsAsyncGPUReadback)
         {
+            int requestGeneration = sessionGeneration;
             AsyncGPUReadback.Request(renderTexture, 0, TextureFormat.RGBA32, req =>
             {
+                // Ignore readbacks that resolve after teardown or across a session boundary.
+                if (isDestroyed || requestGeneration != sessionGeneration || IsDiscarded) return;
                 if (req.hasError)
                 {
                     Debug.LogWarning($"[GameplayCapture] GPU readback failed for '{captureId}'.");

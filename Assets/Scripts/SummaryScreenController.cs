@@ -8,16 +8,7 @@ using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Controls the redesigned Assessment Summary UI at Step 8:
-/// - Page 0: Overall Summary (mockup-aligned card layout + 4 mandatory stages + mistake ledger + clinical feedback)
-/// - Page 1: Stage 1 Details — Dialogue & Clinical Decision-Making (Selected vs Recommended + Rationale)
-/// - Page 2: Stage 2 Details — Perineal Cleaning (separated Perineal Washing & 9-Cotton-Ball cards)
-/// - Page 3: Stage 3 Details — Draping (separated Draping the Mother & Draping the Table cards)
-/// - Page 4: Stage 4 Details — Table Preparation (placements, wrong-slot attempts & dropped instruments)
-/// - Page 5: Decision Matrix Evaluation (parallel WSM score + Save / Don't Save export bar)
-/// - Page 6+: Mistake Screenshot Gallery
-/// </summary>
+// Drives the three-page non-numeric VR summary dashboard (Session Overview, Communication Profile, Clinical Competency Profile).
 public class SummaryScreenController : MonoBehaviour
 {
     public static SummaryScreenController Instance { get; private set; }
@@ -41,26 +32,56 @@ public class SummaryScreenController : MonoBehaviour
     public Button buttonMainMenu;
     public Button buttonExit;
 
-    [Header("Beta Summary Dashboard (Sleek Single-Screen Layout)")]
+    [Header("3-Page Non-Numeric VR Summary Dashboard")]
     public GameObject betaDashboardRoot;
+    public TMP_Text betaHeaderTitleText;
+    public TMP_Text betaHeaderPageIndicatorText;
     public Image betaToolsDroppedPillBg;
     public TMP_Text betaToolsDroppedPillText;
+    public Image betaHeaderStatusPillBg;
+    public TMP_Text betaHeaderStatusPillText;
 
-    [Header("Beta Section 1: Dialogue")]
+    [Header("Page 1 of 3: Session Activity Overview")]
+    public GameObject betaPage1Overview;
     public Image betaDialogueTierPillBg;
     public TMP_Text betaDialogueTierPillText;
     public TMP_Text betaDialogueSentenceText;
     public TMP_Text betaDialogueFeedbackText;
-
-    [Header("Beta Section 2: Perineal Cleaning")]
     public Image betaCottonPillBg;
     public TMP_Text betaCottonPillText;
     public TMP_Text betaPerinealBodyText;
-
-    [Header("Beta Section 3: Draping & Table Prep")]
     public Image betaDrapingTablePillBg;
     public TMP_Text betaDrapingTablePillText;
     public TMP_Text betaDrapingTableBodyText;
+
+    [Header("Page 2 of 3: Communication Sub-Matrix Profile")]
+    public GameObject betaPage2Communication;
+    public TMP_Text betaP2StatementText;
+    public Image[] betaP2ProfSegments = new Image[4];
+    public TMP_Text betaP2ProfLabelText;
+    public Image[] betaP2EmpSegments = new Image[4];
+    public TMP_Text betaP2EmpLabelText;
+    public Image[] betaP2ClarSegments = new Image[4];
+    public TMP_Text betaP2ClarLabelText;
+    public Image betaP2DebriefAccent;
+    public TMP_Text betaP2ArchetypeHeaderText;
+    public TMP_Text betaP2DebriefBodyText;
+
+    [Header("Page 3 of 3: Clinical Competency Profile (4-Pillar Matrix)")]
+    public GameObject betaPage3Competency;
+    public Image betaP3OverallAccent;
+    public Image[] betaP3OverallSegments = new Image[4];
+    public GameObject betaP3OverallCriticalChip;
+    public Image betaP3OverallPillBg;
+    public TMP_Text betaP3OverallPillText;
+    public TMP_Text betaP3TakeawayText;
+    public Image[] betaP3PillarAccents = new Image[4];
+    public TMP_Text[] betaP3PillarTitleTexts = new TMP_Text[4];
+    public GameObject[] betaP3PillarCriticalChips = new GameObject[4];
+    public Image[] betaP3PillarPillBgs = new Image[4];
+    public TMP_Text[] betaP3PillarPillTexts = new TMP_Text[4];
+    public Image[] betaP3PillarSegments = new Image[16];
+    public TMP_Text[] betaP3PillarFeedbackTexts = new TMP_Text[4];
 
     [Header("Disclaimer (every evaluation page + report.html)")]
     [TextArea(2, 5)]
@@ -173,20 +194,40 @@ public class SummaryScreenController : MonoBehaviour
     };
 
     private DecisionMatrixResult matrixResult;
+    private SummaryFeedbackReport feedbackReport;
+    private int betaCurrentPageIndex = 0;
+    private const int BetaTotalPages = 3;
+
+    public int BetaCurrentPageIndex => betaCurrentPageIndex;
+    public SummaryFeedbackReport LastFeedbackReport => feedbackReport;
+    public DecisionMatrixResult LastMatrixResult => matrixResult;
+
+    private bool IsBetaThreePageLayout =>
+        betaDashboardRoot != null &&
+        betaPage1Overview != null &&
+        betaPage2Communication != null &&
+        betaPage3Competency != null &&
+        page0Overview == null &&
+        page1Dialogue == null;
+
     private readonly List<Texture2D> loadedThumbnails = new List<Texture2D>();
     private readonly Dictionary<string, Texture2D> thumbnailCache = new Dictionary<string, Texture2D>();
 
-    // Theme Palette (Dark Navy Clinical Tablet matching simulation + reference card clarity)
-    private static readonly Color ColGreenBright = new Color(0.18f, 0.84f, 0.48f, 1f);
-    private static readonly Color ColGreenPillBg = new Color(0.06f, 0.24f, 0.16f, 0.96f);
-    private static readonly Color ColAmberBright = new Color(0.96f, 0.68f, 0.18f, 1f);
-    private static readonly Color ColAmberPillBg = new Color(0.28f, 0.18f, 0.05f, 0.96f);
-    private static readonly Color ColRedBright   = new Color(0.95f, 0.30f, 0.30f, 1f);
-    private static readonly Color ColRedPillBg   = new Color(0.28f, 0.09f, 0.10f, 0.96f);
-    private static readonly Color BarNeutral     = new Color(0.22f, 0.66f, 0.94f, 1f);
-    private static readonly Color CellNA         = new Color(0.15f, 0.20f, 0.28f, 1f);
-    private static readonly Color CellHeader     = new Color(0.08f, 0.12f, 0.18f, 0.95f);
-    private static readonly Color CellScored     = new Color(0.20f, 0.29f, 0.40f, 1f);
+    // Theme Palette (Dark Navy Clinical Tablet — 4-tier non-numeric semantic ramp)
+    private static readonly Color ColGreenBright  = new Color(0.18f, 0.84f, 0.48f, 1f);
+    private static readonly Color ColGreenPillBg  = new Color(0.06f, 0.24f, 0.16f, 0.96f);
+    private static readonly Color ColAmberBright  = new Color(0.98f, 0.75f, 0.18f, 1f);
+    private static readonly Color ColAmberPillBg  = new Color(0.28f, 0.20f, 0.05f, 0.96f);
+    private static readonly Color ColOrangeBright = new Color(0.98f, 0.50f, 0.16f, 1f);
+    private static readonly Color ColOrangePillBg = new Color(0.30f, 0.14f, 0.05f, 0.96f);
+    private static readonly Color ColRedBright    = new Color(0.95f, 0.34f, 0.34f, 1f);
+    private static readonly Color ColRedPillBg    = new Color(0.30f, 0.09f, 0.11f, 0.96f);
+    private static readonly Color ColCriticalBg   = new Color(0.62f, 0.11f, 0.15f, 0.98f);
+    private static readonly Color ColSegmentEmpty = new Color(0.10f, 0.16f, 0.25f, 0.95f);
+    private static readonly Color BarNeutral      = new Color(0.22f, 0.66f, 0.94f, 1f);
+    private static readonly Color CellNA          = new Color(0.15f, 0.20f, 0.28f, 1f);
+    private static readonly Color CellHeader      = new Color(0.08f, 0.12f, 0.18f, 0.95f);
+    private static readonly Color CellScored      = new Color(0.20f, 0.29f, 0.40f, 1f);
 
     private bool isTransitioningScene = false;
     private static Sprite cachedRoundedSprite;
@@ -287,6 +328,7 @@ public class SummaryScreenController : MonoBehaviour
     {
         if (rootScreenObject != null) rootScreenObject.SetActive(true);
         EnsureBetaDashboardBuilt();
+        ApplyCrispRoundedSprites();
         WireButtons();
         EvaluationDisclaimer.Text = disclaimer;
         if (disclaimerText != null) disclaimerText.text = EvaluationDisclaimer.Text;
@@ -294,23 +336,24 @@ public class SummaryScreenController : MonoBehaviour
         var gm = VRDemoGameManager.Instance;
         var rubric = gm != null ? gm.scoringRubric : VRDemoGameManager.LastRubric;
         var debrief = gm != null ? gm.communicationDebrief : VRDemoGameManager.LastDebrief;
-        matrixResult = EvaluationLogger.Instance.Evaluate(rubric, debrief);
+        var activeEvents = GetEvaluationEvents();
+        matrixResult = EvaluationLogger.Instance.Evaluate(rubric, debrief, activeEvents);
 
-        PopulateBetaDashboard(debrief);
-        PopulatePage0_Overview(rubric, debrief);
-        PopulatePage1_Dialogue(debrief);
-        PopulatePage2_Perineal();
-        PopulatePage3_Draping();
-        PopulatePage4_TableAndFinal();
-        PopulatePage5_Matrix(rubric);
-
-        if (betaDashboardRoot != null && page0Overview == null && page1Dialogue == null)
+        bool isBetaLayout = IsBetaThreePageLayout || (betaDashboardRoot != null && page0Overview == null && page1Dialogue == null);
+        PopulateBetaDashboard(debrief, activeEvents);
+        if (!isBetaLayout)
         {
-            betaDashboardRoot.SetActive(true);
-            if (buttonRestart != null) buttonRestart.gameObject.SetActive(true);
-            if (buttonMainMenu != null) buttonMainMenu.gameObject.SetActive(true);
-            if (buttonExit != null) buttonExit.gameObject.SetActive(true);
-            PlayPageSound();
+            PopulatePage0_Overview(rubric, debrief);
+            PopulatePage1_Dialogue(debrief);
+            PopulatePage2_Perineal();
+            PopulatePage3_Draping();
+            PopulatePage4_TableAndFinal();
+            PopulatePage5_Matrix(rubric);
+        }
+
+        if (isBetaLayout)
+        {
+            ShowBetaPage(0, playSound: true);
         }
         else
         {
@@ -320,12 +363,9 @@ public class SummaryScreenController : MonoBehaviour
 
     public void ShowPage(int index)
     {
-        if (betaDashboardRoot != null && page0Overview == null && page1Dialogue == null)
+        if (IsBetaThreePageLayout || (betaDashboardRoot != null && page0Overview == null && page1Dialogue == null))
         {
-            betaDashboardRoot.SetActive(true);
-            if (buttonRestart != null) buttonRestart.gameObject.SetActive(true);
-            if (buttonMainMenu != null) buttonMainMenu.gameObject.SetActive(true);
-            if (buttonExit != null) buttonExit.gameObject.SetActive(true);
+            ShowBetaPage(index, playSound: true);
             return;
         }
 
@@ -363,23 +403,114 @@ public class SummaryScreenController : MonoBehaviour
         PlayPageSound();
     }
 
+    public void ShowBetaPage(int index, bool playSound = true)
+    {
+        betaCurrentPageIndex = Mathf.Clamp(index, 0, BetaTotalPages - 1);
+        if (betaDashboardRoot != null) betaDashboardRoot.SetActive(true);
+
+        if (betaPage1Overview != null) betaPage1Overview.SetActive(betaCurrentPageIndex == 0);
+        if (betaPage2Communication != null) betaPage2Communication.SetActive(betaCurrentPageIndex == 1);
+        if (betaPage3Competency != null) betaPage3Competency.SetActive(betaCurrentPageIndex == 2);
+
+        if (betaHeaderTitleText != null)
+        {
+            betaHeaderTitleText.text = betaCurrentPageIndex == 0
+                ? "SIMULATION DEBRIEF"
+                : (betaCurrentPageIndex == 1 ? "COMMUNICATION PROFILE" : "CLINICAL COMPETENCY PROFILE");
+        }
+
+        if (betaHeaderPageIndicatorText != null)
+        {
+            betaHeaderPageIndicatorText.text = betaCurrentPageIndex == 0
+                ? "1 / 3  •  Overview"
+                : (betaCurrentPageIndex == 1 ? "2 / 3  •  Briefing" : "3 / 3  •  Debrief");
+        }
+
+        if (betaToolsDroppedPillBg != null) betaToolsDroppedPillBg.gameObject.SetActive(betaCurrentPageIndex == 0);
+        if (betaHeaderStatusPillBg != null)
+        {
+            bool showStatusPill = betaCurrentPageIndex > 0;
+            betaHeaderStatusPillBg.gameObject.SetActive(showStatusPill);
+            if (showStatusPill && feedbackReport != null)
+            {
+                if (betaCurrentPageIndex == 1 && feedbackReport.communication != null)
+                {
+                    GetCompetencyColors(feedbackReport.communication.level, out Color fg, out Color bg);
+                    string label = feedbackReport.communication.isCritical
+                        ? $"CRITICAL  •  {feedbackReport.communication.levelLabel}"
+                        : feedbackReport.communication.levelLabel;
+                    SetPill(betaHeaderStatusPillBg, betaHeaderStatusPillText, label, fg, bg);
+                }
+                else
+                {
+                    GetCompetencyColors(feedbackReport.overallLevel, out Color fg, out Color bg);
+                    string label = feedbackReport.hasCritical
+                        ? $"CRITICAL  •  {feedbackReport.overallLevelLabel}"
+                        : feedbackReport.overallLevelLabel;
+                    SetPill(betaHeaderStatusPillBg, betaHeaderStatusPillText, label, fg, bg);
+                }
+            }
+        }
+
+        if (disclaimerText != null)
+        {
+            disclaimerText.gameObject.SetActive(true);
+            disclaimerText.text = EvaluationDisclaimer.Text;
+        }
+
+        if (buttonBack != null)
+        {
+            buttonBack.gameObject.SetActive(betaCurrentPageIndex > 0);
+            buttonBack.interactable = betaCurrentPageIndex > 0;
+        }
+        if (buttonNext != null)
+        {
+            buttonNext.gameObject.SetActive(betaCurrentPageIndex < BetaTotalPages - 1);
+            buttonNext.interactable = betaCurrentPageIndex < BetaTotalPages - 1;
+        }
+        if (buttonRestart != null) buttonRestart.gameObject.SetActive(true);
+        if (buttonMainMenu != null) buttonMainMenu.gameObject.SetActive(true);
+        if (buttonExit != null) buttonExit.gameObject.SetActive(true);
+
+        if (playSound) PlayPageSound();
+    }
+
     public void NextPage()
     {
+        if (IsBetaThreePageLayout)
+        {
+            if (betaCurrentPageIndex < BetaTotalPages - 1) ShowBetaPage(betaCurrentPageIndex + 1, playSound: true);
+            return;
+        }
         if (currentPageIndex < TotalPages - 1) ShowPage(currentPageIndex + 1);
     }
 
     public void PreviousPage()
     {
+        if (IsBetaThreePageLayout)
+        {
+            if (betaCurrentPageIndex > 0) ShowBetaPage(betaCurrentPageIndex - 1, playSound: true);
+            return;
+        }
         if (currentPageIndex > MinPageIndex) ShowPage(currentPageIndex - 1);
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // BETA DASHBOARD: SLEEK 3-SECTION SINGLE-SCREEN SUMMARY
-    // ═══════════════════════════════════════════════════════════════
+    // Three-page VR summary dashboard builder
 
     public void EnsureBetaDashboardBuilt()
     {
-        if (betaDashboardRoot != null && buttonExit != null) return;
+        // Auto-upgrade legacy multi-page or 1-page beta layouts whenever the 3-page structure is missing.
+        if (betaDashboardRoot != null &&
+            betaPage1Overview != null &&
+            betaPage2Communication != null &&
+            betaPage3Competency != null &&
+            disclaimerText != null &&
+            buttonBack != null &&
+            buttonNext != null &&
+            buttonExit != null)
+        {
+            return;
+        }
 
         GameObject root = rootScreenObject != null ? rootScreenObject : gameObject;
         TMP_FontAsset font = null;
@@ -403,6 +534,11 @@ public class SummaryScreenController : MonoBehaviour
                 canvasRt.sizeDelta = new Vector2(820f, 620f);
                 canvasRt.localScale = Vector3.one * 0.0019f;
             }
+            var scaler = root.transform.parent.GetComponent<CanvasScaler>();
+            if (scaler != null && scaler.dynamicPixelsPerUnit < 10f)
+            {
+                scaler.dynamicPixelsPerUnit = 10f;
+            }
         }
         else if (root.transform.parent != null && root.transform.parent.name == "DialogueCanvas")
         {
@@ -418,7 +554,7 @@ public class SummaryScreenController : MonoBehaviour
             }
         }
 
-        // Clear any legacy multi-page children so there is zero overlap
+        // Clear any legacy children so there is zero visual overlap.
         for (int i = root.transform.childCount - 1; i >= 0; i--)
         {
             var childGo = root.transform.GetChild(i).gameObject;
@@ -445,8 +581,40 @@ public class SummaryScreenController : MonoBehaviour
         buttonBack = null;
         buttonOverview = null;
         buttonNext = null;
+        p5SaveButton = null;
+        p5DontSaveButton = null;
 
         ConstructBetaDashboardUI(this, font, panelSprite, btnSprite);
+    }
+
+    private void ApplyCrispRoundedSprites()
+    {
+        GameObject root = rootScreenObject != null ? rootScreenObject : gameObject;
+        if (root == null) return;
+
+        if (root.transform.parent != null)
+        {
+            var scaler = root.transform.parent.GetComponent<CanvasScaler>();
+            if (scaler != null && scaler.dynamicPixelsPerUnit < 10f)
+            {
+                scaler.dynamicPixelsPerUnit = 10f;
+            }
+        }
+
+        Sprite rounded = GetRoundedSprite();
+        if (rounded == null) return;
+
+        var images = root.GetComponentsInChildren<Image>(true);
+        for (int i = 0; i < images.Length; i++)
+        {
+            var img = images[i];
+            // Replace dark/beveled serialized sprites with flat pure-white GetRoundedSprite()
+            // so cards, pills, buttons, and 4-segment bars stay bright and sharp in Play Mode.
+            if (img != null && img.sprite != null && img.type == Image.Type.Sliced && img.sprite != rounded)
+            {
+                img.sprite = rounded;
+            }
+        }
     }
 
     public static void ConstructBetaDashboardUI(SummaryScreenController c, TMP_FontAsset font, Sprite panelSprite, Sprite btnSprite)
@@ -466,119 +634,392 @@ public class SummaryScreenController : MonoBehaviour
         rootOutline.effectColor = new Color(0.18f, 0.44f, 0.62f, 0.72f);
         rootOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
-        var dashboard = CreateBetaRect("BetaDashboard", root.transform, new Vector2(0.028f, 0.140f), new Vector2(0.972f, 0.968f));
+        // Main 3-page dashboard area sits cleanly above the persistent CI disclaimer + footer bar.
+        var dashboard = CreateBetaRect("BetaDashboard", root.transform, new Vector2(0.028f, 0.172f), new Vector2(0.972f, 0.972f));
         c.betaDashboardRoot = dashboard;
 
-        // 0. Header Bar
-        var headerBar = CreateBetaRect("HeaderBar", dashboard.transform, new Vector2(0f, 0.905f), new Vector2(1f, 0.995f));
-        var title = CreateBetaTMP(headerBar.transform, "Title", "SIMULATION SUMMARY", 17f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.96f, 0.98f, 1f, 1f), font);
-        SetBetaAnchors(title.rectTransform, 0.005f, 0f, 0.50f, 1f);
+        // Shared header bar
+        var headerBar = CreateBetaRect("HeaderBar", dashboard.transform, new Vector2(0f, 0.905f), new Vector2(1f, 0.998f));
+        c.betaHeaderTitleText = CreateBetaTMP(headerBar.transform, "Title", "SIMULATION DEBRIEF", 16f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.96f, 0.98f, 1f, 1f), font);
+        SetBetaAnchors(c.betaHeaderTitleText.rectTransform, 0.004f, 0f, 0.455f, 1f);
+        c.betaHeaderTitleText.enableAutoSizing = true;
+        c.betaHeaderTitleText.fontSizeMin = 11f;
+        c.betaHeaderTitleText.fontSizeMax = 16f;
+        c.betaHeaderTitleText.overflowMode = TextOverflowModes.Ellipsis;
 
-        var toolsPillObj = CreateBetaRect("ToolsDroppedPill", headerBar.transform, new Vector2(0.52f, 0.08f), new Vector2(0.995f, 0.92f));
-        c.betaToolsDroppedPillBg = AddBetaRoundedImage(toolsPillObj, new Color(0.06f, 0.24f, 0.16f, 0.96f), bSprite, false);
+        c.betaHeaderPageIndicatorText = CreateBetaTMP(headerBar.transform, "PageIndicator", "1 / 3  •  Overview", 10.5f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.49f, 0.83f, 0.99f, 1f), font);
+        SetBetaAnchors(c.betaHeaderPageIndicatorText.rectTransform, 0.455f, 0f, 0.665f, 1f);
+        c.betaHeaderPageIndicatorText.enableAutoSizing = true;
+        c.betaHeaderPageIndicatorText.fontSizeMin = 8.5f;
+        c.betaHeaderPageIndicatorText.fontSizeMax = 10.8f;
+
+        // Page 1 header pill: Tools Dropped count
+        var toolsPillObj = CreateBetaRect("ToolsDroppedPill", headerBar.transform, new Vector2(0.675f, 0.08f), new Vector2(0.996f, 0.92f));
+        c.betaToolsDroppedPillBg = AddBetaRoundedImage(toolsPillObj, ColGreenPillBg, bSprite, false);
         AddBetaOutline(toolsPillObj, new Color(0.18f, 0.55f, 0.38f, 0.45f), new Vector2(1f, -1f));
-        c.betaToolsDroppedPillText = CreateBetaTMP(toolsPillObj.transform, "Text", "Tools Dropped - 0", 10f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.18f, 0.84f, 0.48f, 1f), font);
+        c.betaToolsDroppedPillText = CreateBetaTMP(toolsPillObj.transform, "Text", "Tools Dropped - 0", 9.8f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
         SetBetaAnchors(c.betaToolsDroppedPillText.rectTransform, 0.04f, 0.08f, 0.96f, 0.92f);
         c.betaToolsDroppedPillText.enableAutoSizing = true;
-        c.betaToolsDroppedPillText.fontSizeMin = 8f;
-        c.betaToolsDroppedPillText.fontSizeMax = 10.5f;
+        c.betaToolsDroppedPillText.fontSizeMin = 7.6f;
+        c.betaToolsDroppedPillText.fontSizeMax = 10.0f;
         c.betaToolsDroppedPillText.overflowMode = TextOverflowModes.Ellipsis;
 
-        var hdrDiv = CreateBetaRect("HeaderDivider", dashboard.transform, new Vector2(0f, 0.888f), new Vector2(1f, 0.892f));
+        // Pages 2 & 3 header pill: Ethics-safe status pill
+        var headerStatusObj = CreateBetaRect("HeaderStatusPill", headerBar.transform, new Vector2(0.675f, 0.08f), new Vector2(0.996f, 0.92f));
+        c.betaHeaderStatusPillBg = AddBetaRoundedImage(headerStatusObj, ColGreenPillBg, bSprite, false);
+        AddBetaOutline(headerStatusObj, new Color(0.20f, 0.45f, 0.60f, 0.45f), new Vector2(1f, -1f));
+        c.betaHeaderStatusPillText = CreateBetaTMP(headerStatusObj.transform, "Text", "Optimal", 9.8f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
+        SetBetaAnchors(c.betaHeaderStatusPillText.rectTransform, 0.04f, 0.08f, 0.96f, 0.92f);
+        c.betaHeaderStatusPillText.enableAutoSizing = true;
+        c.betaHeaderStatusPillText.fontSizeMin = 7.6f;
+        c.betaHeaderStatusPillText.fontSizeMax = 10.0f;
+        c.betaHeaderStatusPillText.overflowMode = TextOverflowModes.Ellipsis;
+        headerStatusObj.SetActive(false);
+
+        var hdrDiv = CreateBetaRect("HeaderDivider", dashboard.transform, new Vector2(0f, 0.888f), new Vector2(1f, 0.893f));
         AddBetaRoundedImage(hdrDiv, new Color(0.18f, 0.29f, 0.42f, 0.85f), null, false);
 
-        // 1. Card 1: Dialogue
-        var card1 = CreateBetaCard("Card_1_Dialogue", dashboard.transform, new Vector2(0f, 0.565f), new Vector2(1f, 0.868f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
-        var hdr1 = CreateBetaRect("HeaderRow", card1.transform, new Vector2(0.026f, 0.72f), new Vector2(0.976f, 0.94f));
-        var hdr1Title = CreateBetaTMP(hdr1.transform, "SectionTitle", "1. DIALOGUE", 12f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
-        SetBetaAnchors(hdr1Title.rectTransform, 0f, 0f, 0.74f, 1f);
+        // Page 1: session activity overview
+        var page1 = CreateBetaRect("Page1_Overview", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
+        c.betaPage1Overview = page1;
 
-        var pill1Obj = CreateBetaRect("DialogueTierPill", hdr1.transform, new Vector2(0.80f, 0.04f), new Vector2(1f, 0.96f));
-        c.betaDialogueTierPillBg = AddBetaRoundedImage(pill1Obj, new Color(0.06f, 0.24f, 0.16f, 0.96f), bSprite, false);
-        c.betaDialogueTierPillText = CreateBetaTMP(pill1Obj.transform, "Text", "Perfect", 10.5f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.18f, 0.84f, 0.48f, 1f), font);
-        SetBetaAnchors(c.betaDialogueTierPillText.rectTransform, 0.06f, 0.06f, 0.94f, 0.94f);
+        // Card 1: Patient Briefing
+        var card1 = CreateBetaCard("Card_1_Dialogue", page1.transform, new Vector2(0f, 0.560f), new Vector2(1f, 1.000f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        var hdr1 = CreateBetaRect("HeaderRow", card1.transform, new Vector2(0.024f, 0.72f), new Vector2(0.976f, 0.94f));
+        var hdr1Title = CreateBetaTMP(hdr1.transform, "SectionTitle", "1. PATIENT BRIEFING", 11.5f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
+        SetBetaAnchors(hdr1Title.rectTransform, 0f, 0f, 0.70f, 1f);
 
-        var div1 = CreateBetaRect("Divider", card1.transform, new Vector2(0.026f, 0.675f), new Vector2(0.976f, 0.685f));
+        var pill1Obj = CreateBetaRect("DialogueTierPill", hdr1.transform, new Vector2(0.73f, 0.04f), new Vector2(1f, 0.96f));
+        c.betaDialogueTierPillBg = AddBetaRoundedImage(pill1Obj, ColGreenPillBg, bSprite, false);
+        c.betaDialogueTierPillText = CreateBetaTMP(pill1Obj.transform, "Text", "Optimal", 9.8f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
+        SetBetaAnchors(c.betaDialogueTierPillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
+        c.betaDialogueTierPillText.enableAutoSizing = true;
+        c.betaDialogueTierPillText.fontSizeMin = 7.6f;
+        c.betaDialogueTierPillText.fontSizeMax = 10.0f;
+
+        var div1 = CreateBetaRect("Divider", card1.transform, new Vector2(0.024f, 0.675f), new Vector2(0.976f, 0.685f));
         AddBetaRoundedImage(div1, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
-        c.betaDialogueSentenceText = CreateBetaTMP(card1.transform, "BuiltSentenceText", "<color=#94A3B8><b>Built Sentence:</b></color>  \"\"", 10.5f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.94f, 0.97f, 1f, 1f), font);
-        SetBetaAnchors(c.betaDialogueSentenceText.rectTransform, 0.026f, 0.34f, 0.976f, 0.64f);
+        c.betaDialogueSentenceText = CreateBetaTMP(card1.transform, "BuiltSentenceText", "<color=#94A3B8><b>Built Sentence:</b></color>  \"\"", 10.2f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.94f, 0.97f, 1f, 1f), font);
+        SetBetaAnchors(c.betaDialogueSentenceText.rectTransform, 0.024f, 0.34f, 0.976f, 0.64f);
         c.betaDialogueSentenceText.enableAutoSizing = true;
-        c.betaDialogueSentenceText.fontSizeMin = 8.2f;
-        c.betaDialogueSentenceText.fontSizeMax = 10.5f;
+        c.betaDialogueSentenceText.fontSizeMin = 8.0f;
+        c.betaDialogueSentenceText.fontSizeMax = 10.2f;
         c.betaDialogueSentenceText.overflowMode = TextOverflowModes.Ellipsis;
 
-        c.betaDialogueFeedbackText = CreateBetaTMP(card1.transform, "FeedbackText", "<color=#34D399><b>Feedback:</b></color> Clear introduction, ID check, and explanation.", 10f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.82f, 0.89f, 0.96f, 1f), font);
-        SetBetaAnchors(c.betaDialogueFeedbackText.rectTransform, 0.026f, 0.06f, 0.976f, 0.31f);
+        c.betaDialogueFeedbackText = CreateBetaTMP(card1.transform, "FeedbackText", "<color=#34D399><b>Profile:</b></color> Exemplary Therapeutic Communication.", 9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.82f, 0.89f, 0.96f, 1f), font);
+        SetBetaAnchors(c.betaDialogueFeedbackText.rectTransform, 0.024f, 0.06f, 0.976f, 0.31f);
         c.betaDialogueFeedbackText.enableAutoSizing = true;
-        c.betaDialogueFeedbackText.fontSizeMin = 8.2f;
-        c.betaDialogueFeedbackText.fontSizeMax = 10.2f;
+        c.betaDialogueFeedbackText.fontSizeMin = 7.8f;
+        c.betaDialogueFeedbackText.fontSizeMax = 9.8f;
         c.betaDialogueFeedbackText.overflowMode = TextOverflowModes.Ellipsis;
 
-        // 2. Card 2: Perineal Cleaning
-        var card2 = CreateBetaCard("Card_2_PerinealCleaning", dashboard.transform, new Vector2(0f, 0.015f), new Vector2(0.486f, 0.535f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        // Card 2: Perineal Cleaning
+        var card2 = CreateBetaCard("Card_2_PerinealCleaning", page1.transform, new Vector2(0f, 0f), new Vector2(0.486f, 0.530f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
         var hdr2 = CreateBetaRect("HeaderRow", card2.transform, new Vector2(0.042f, 0.81f), new Vector2(0.965f, 0.94f));
-        var hdr2Title = CreateBetaTMP(hdr2.transform, "SectionTitle", "2. PERINEAL CLEANING", 11.5f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
+        var hdr2Title = CreateBetaTMP(hdr2.transform, "SectionTitle", "2. PERINEAL CLEANING", 11f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
         SetBetaAnchors(hdr2Title.rectTransform, 0f, 0f, 0.52f, 1f);
         hdr2Title.enableAutoSizing = true;
-        hdr2Title.fontSizeMin = 8.5f;
-        hdr2Title.fontSizeMax = 11.5f;
+        hdr2Title.fontSizeMin = 8.2f;
+        hdr2Title.fontSizeMax = 11f;
 
-        var pill2Obj = CreateBetaRect("CottonDroppedPill", hdr2.transform, new Vector2(0.54f, 0.04f), new Vector2(1f, 0.96f));
-        c.betaCottonPillBg = AddBetaRoundedImage(pill2Obj, new Color(0.06f, 0.24f, 0.16f, 0.96f), bSprite, false);
-        c.betaCottonPillText = CreateBetaTMP(pill2Obj.transform, "Text", "Cotton Dropped - 0", 9.5f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.18f, 0.84f, 0.48f, 1f), font);
+        var pill2Obj = CreateBetaRect("CottonDroppedPill", hdr2.transform, new Vector2(0.53f, 0.04f), new Vector2(1f, 0.96f));
+        c.betaCottonPillBg = AddBetaRoundedImage(pill2Obj, ColGreenPillBg, bSprite, false);
+        c.betaCottonPillText = CreateBetaTMP(pill2Obj.transform, "Text", "Cotton Dropped - 0", 9.2f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
         SetBetaAnchors(c.betaCottonPillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
         c.betaCottonPillText.enableAutoSizing = true;
-        c.betaCottonPillText.fontSizeMin = 7.5f;
-        c.betaCottonPillText.fontSizeMax = 9.5f;
+        c.betaCottonPillText.fontSizeMin = 7.2f;
+        c.betaCottonPillText.fontSizeMax = 9.4f;
 
         var div2 = CreateBetaRect("Divider", card2.transform, new Vector2(0.042f, 0.76f), new Vector2(0.965f, 0.77f));
         AddBetaRoundedImage(div2, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
-        c.betaPerinealBodyText = CreateBetaTMP(card2.transform, "BodyText", "", 10f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
+        c.betaPerinealBodyText = CreateBetaTMP(card2.transform, "BodyText",
+            "<color=#34D399><b>✓ Clean Perineal Execution</b></color>\n• All 9 cleansing strokes followed the anatomical sequence.\n• Warm water wash and antiseptic rinse stayed on target.",
+            9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
         SetBetaAnchors(c.betaPerinealBodyText.rectTransform, 0.042f, 0.05f, 0.965f, 0.72f);
         c.betaPerinealBodyText.enableAutoSizing = true;
-        c.betaPerinealBodyText.fontSizeMin = 8.0f;
-        c.betaPerinealBodyText.fontSizeMax = 10.2f;
-        c.betaPerinealBodyText.lineSpacing = 4f;
+        c.betaPerinealBodyText.fontSizeMin = 7.8f;
+        c.betaPerinealBodyText.fontSizeMax = 9.8f;
+        c.betaPerinealBodyText.lineSpacing = 3.5f;
         c.betaPerinealBodyText.overflowMode = TextOverflowModes.Ellipsis;
 
-        // 3. Card 3: Draping & Table Prep
-        var card3 = CreateBetaCard("Card_3_DrapingAndTablePrep", dashboard.transform, new Vector2(0.514f, 0.015f), new Vector2(1f, 0.535f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        // Card 3: Draping & Table Prep
+        var card3 = CreateBetaCard("Card_3_DrapingAndTablePrep", page1.transform, new Vector2(0.514f, 0f), new Vector2(1f, 0.530f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
         var hdr3 = CreateBetaRect("HeaderRow", card3.transform, new Vector2(0.042f, 0.81f), new Vector2(0.965f, 0.94f));
-        var hdr3Title = CreateBetaTMP(hdr3.transform, "SectionTitle", "3. DRAPING & TABLE PREP", 11.5f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
+        var hdr3Title = CreateBetaTMP(hdr3.transform, "SectionTitle", "3. DRAPING & TABLE PREP", 11f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
         SetBetaAnchors(hdr3Title.rectTransform, 0f, 0f, 0.64f, 1f);
         hdr3Title.enableAutoSizing = true;
-        hdr3Title.fontSizeMin = 8.5f;
-        hdr3Title.fontSizeMax = 11.5f;
+        hdr3Title.fontSizeMin = 8.2f;
+        hdr3Title.fontSizeMax = 11f;
 
         var pill3Obj = CreateBetaRect("DrapingTableStatusPill", hdr3.transform, new Vector2(0.66f, 0.04f), new Vector2(1f, 0.96f));
-        c.betaDrapingTablePillBg = AddBetaRoundedImage(pill3Obj, new Color(0.06f, 0.24f, 0.16f, 0.96f), bSprite, false);
-        c.betaDrapingTablePillText = CreateBetaTMP(pill3Obj.transform, "Text", "Clean", 9.5f, FontStyles.Bold, TextAlignmentOptions.Center, new Color(0.18f, 0.84f, 0.48f, 1f), font);
+        c.betaDrapingTablePillBg = AddBetaRoundedImage(pill3Obj, ColGreenPillBg, bSprite, false);
+        c.betaDrapingTablePillText = CreateBetaTMP(pill3Obj.transform, "Text", "Optimal", 9.2f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
         SetBetaAnchors(c.betaDrapingTablePillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
         c.betaDrapingTablePillText.enableAutoSizing = true;
-        c.betaDrapingTablePillText.fontSizeMin = 7.5f;
-        c.betaDrapingTablePillText.fontSizeMax = 9.5f;
+        c.betaDrapingTablePillText.fontSizeMin = 7.2f;
+        c.betaDrapingTablePillText.fontSizeMax = 9.4f;
 
         var div3 = CreateBetaRect("Divider", card3.transform, new Vector2(0.042f, 0.76f), new Vector2(0.965f, 0.77f));
         AddBetaRoundedImage(div3, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
 
-        c.betaDrapingTableBodyText = CreateBetaTMP(card3.transform, "BodyText", "", 10f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
+        c.betaDrapingTableBodyText = CreateBetaTMP(card3.transform, "BodyText",
+            "<color=#34D399><b>✓ Draping & Table Setup Optimal</b></color>\n• All 4 mother zones & Mayo Stand draped in sterile order.\n• All 6 surgical instruments locked in their designated slots.",
+            9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
         SetBetaAnchors(c.betaDrapingTableBodyText.rectTransform, 0.042f, 0.05f, 0.965f, 0.72f);
         c.betaDrapingTableBodyText.enableAutoSizing = true;
-        c.betaDrapingTableBodyText.fontSizeMin = 8.0f;
-        c.betaDrapingTableBodyText.fontSizeMax = 10.2f;
-        c.betaDrapingTableBodyText.lineSpacing = 4f;
+        c.betaDrapingTableBodyText.fontSizeMin = 7.8f;
+        c.betaDrapingTableBodyText.fontSizeMax = 9.8f;
+        c.betaDrapingTableBodyText.lineSpacing = 3.5f;
         c.betaDrapingTableBodyText.overflowMode = TextOverflowModes.Ellipsis;
 
-        // 4. Footer Bar with Exact 3 Buttons (Retry, Return to Menu, Exit)
-        var footer = CreateBetaRect("FooterNavBar", root.transform, new Vector2(0.028f, 0.022f), new Vector2(0.972f, 0.118f));
+        // Page 2: communication profile
+        var page2 = CreateBetaRect("Page2_Communication", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
+        c.betaPage2Communication = page2;
+
+        // Top Card: Recorded Consent Statement
+        var p2StmtCard = CreateBetaCard("Card_Statement", page2.transform, new Vector2(0f, 0.725f), new Vector2(1f, 1.000f), pSprite, new Color(0.22f, 0.74f, 0.97f, 0.90f));
+        var p2StmtTitle = CreateBetaTMP(p2StmtCard.transform, "Title", "RECORDED CONSENT STATEMENT", 10.8f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.22f, 0.74f, 0.97f, 1f), font);
+        SetBetaAnchors(p2StmtTitle.rectTransform, 0.024f, 0.70f, 0.976f, 0.94f);
+        var p2StmtDiv = CreateBetaRect("Divider", p2StmtCard.transform, new Vector2(0.024f, 0.64f), new Vector2(0.976f, 0.655f));
+        AddBetaRoundedImage(p2StmtDiv, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
+        c.betaP2StatementText = CreateBetaTMP(p2StmtCard.transform, "StatementText",
+            "\"Good day, ma'am. I am your student nurse today... May I verify your full name and date of birth... I will be performing perineal cleaning with warm water and antiseptic...\"",
+            10.2f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.94f, 0.97f, 1f, 1f), font);
+        SetBetaAnchors(c.betaP2StatementText.rectTransform, 0.024f, 0.08f, 0.976f, 0.60f);
+        c.betaP2StatementText.enableAutoSizing = true;
+        c.betaP2StatementText.fontSizeMin = 8.2f;
+        c.betaP2StatementText.fontSizeMax = 10.4f;
+        c.betaP2StatementText.overflowMode = TextOverflowModes.Ellipsis;
+
+        // Middle Card: 3 Numberless 4-Segment Visual Bars
+        var p2BarsCard = CreateBetaCard("Card_CriteriaBars", page2.transform, new Vector2(0f, 0.370f), new Vector2(1f, 0.695f), pSprite, BarNeutral);
+        var p2BarsHdr = CreateBetaRect("HeaderRow", p2BarsCard.transform, new Vector2(0.024f, 0.76f), new Vector2(0.976f, 0.95f));
+        var p2BarsTitle = CreateBetaTMP(p2BarsHdr.transform, "Title", "COMMUNICATION CRITERIA PROFILE", 10.8f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.49f, 0.83f, 0.99f, 1f), font);
+        SetBetaAnchors(p2BarsTitle.rectTransform, 0f, 0f, 0.62f, 1f);
+        var p2BarsSub = CreateBetaTMP(p2BarsHdr.transform, "SubTitle", "Visual Sub-Matrix  •  Qualitative Standing", 8.5f, FontStyles.Italic, TextAlignmentOptions.MidlineRight, new Color(0.58f, 0.66f, 0.76f, 1f), font);
+        SetBetaAnchors(p2BarsSub.rectTransform, 0.62f, 0f, 1f, 1f);
+
+        var p2BarsDiv = CreateBetaRect("Divider", p2BarsCard.transform, new Vector2(0.024f, 0.71f), new Vector2(0.976f, 0.722f));
+        AddBetaRoundedImage(p2BarsDiv, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
+
+        c.betaP2ProfSegments = CreateCriterionBarRow(p2BarsCard.transform, "Row_Professionalism", "Professionalism", 0.49f, 0.67f, bSprite, font, out c.betaP2ProfLabelText);
+        c.betaP2EmpSegments  = CreateCriterionBarRow(p2BarsCard.transform, "Row_Empathy", "Bedside Empathy", 0.27f, 0.45f, bSprite, font, out c.betaP2EmpLabelText);
+        c.betaP2ClarSegments = CreateCriterionBarRow(p2BarsCard.transform, "Row_Clarity", "Procedural Clarity", 0.05f, 0.23f, bSprite, font, out c.betaP2ClarLabelText);
+        ApplySegmentedBar(c.betaP2ProfSegments, 4, ColGreenBright);
+        ApplySegmentedBar(c.betaP2EmpSegments, 4, ColGreenBright);
+        ApplySegmentedBar(c.betaP2ClarSegments, 4, ColGreenBright);
+
+        // Bottom Card: Tree 1 Archetype & Next-Run Focus (Weak Slots Only)
+        var p2DebriefCard = CreateBetaCard("Card_CommunicationDebrief", page2.transform, new Vector2(0f, 0f), new Vector2(1f, 0.340f), pSprite, ColGreenBright);
+        c.betaP2DebriefAccent = p2DebriefCard.transform.Find("LeftAccent")?.GetComponent<Image>();
+        c.betaP2ArchetypeHeaderText = CreateBetaTMP(p2DebriefCard.transform, "ArchetypeHeader", "CLINICAL COMMUNICATION DEBRIEF  •  Exemplary Therapeutic Communication", 10.5f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, ColGreenBright, font);
+        SetBetaAnchors(c.betaP2ArchetypeHeaderText.rectTransform, 0.024f, 0.74f, 0.976f, 0.94f);
+        c.betaP2ArchetypeHeaderText.enableAutoSizing = true;
+        c.betaP2ArchetypeHeaderText.fontSizeMin = 8.4f;
+        c.betaP2ArchetypeHeaderText.fontSizeMax = 10.5f;
+        c.betaP2ArchetypeHeaderText.overflowMode = TextOverflowModes.Ellipsis;
+
+        var p2DebriefDiv = CreateBetaRect("Divider", p2DebriefCard.transform, new Vector2(0.024f, 0.685f), new Vector2(0.976f, 0.698f));
+        AddBetaRoundedImage(p2DebriefDiv, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
+
+        c.betaP2DebriefBodyText = CreateBetaTMP(p2DebriefCard.transform, "DebriefBody",
+            "The recorded statement included clear student nurse role disclosure, two-way patient ID verification, and reassuring sensory preparation.",
+            9.6f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.95f, 0.99f, 1f), font);
+        SetBetaAnchors(c.betaP2DebriefBodyText.rectTransform, 0.024f, 0.06f, 0.976f, 0.64f);
+        c.betaP2DebriefBodyText.enableAutoSizing = true;
+        c.betaP2DebriefBodyText.fontSizeMin = 7.8f;
+        c.betaP2DebriefBodyText.fontSizeMax = 9.8f;
+        c.betaP2DebriefBodyText.lineSpacing = 3.0f;
+        c.betaP2DebriefBodyText.overflowMode = TextOverflowModes.Ellipsis;
+
+        page2.SetActive(false);
+
+        // Page 3: clinical competency profile (2x2 pillar grid)
+        var page3 = CreateBetaRect("Page3_Competency", dashboard.transform, new Vector2(0f, 0.008f), new Vector2(1f, 0.876f));
+        c.betaPage3Competency = page3;
+
+        // Top Banner: Overall Session Profile + Tree 3 Key Clinical Takeaway
+        var banner = CreateBetaCard("Banner_OverallProfile", page3.transform, new Vector2(0f, 0.715f), new Vector2(1f, 1.000f), pSprite, ColGreenBright);
+        c.betaP3OverallAccent = banner.transform.Find("LeftAccent")?.GetComponent<Image>();
+
+        var bannerHdr = CreateBetaRect("TopRow", banner.transform, new Vector2(0.024f, 0.64f), new Vector2(0.976f, 0.93f));
+        var bannerTitle = CreateBetaTMP(bannerHdr.transform, "Title", "OVERALL SESSION PROFILE", 10.8f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.96f, 0.98f, 1f, 1f), font);
+        SetBetaAnchors(bannerTitle.rectTransform, 0f, 0f, 0.305f, 1f);
+        bannerTitle.enableAutoSizing = true;
+        bannerTitle.fontSizeMin = 8.4f;
+        bannerTitle.fontSizeMax = 10.8f;
+
+        c.betaP3OverallSegments = CreateSegmentedBar(bannerHdr.transform, "OverallMeter", 0.315f, 0.20f, 0.640f, 0.80f, bSprite);
+        ApplySegmentedBar(c.betaP3OverallSegments, 4, ColGreenBright);
+        c.betaP3OverallCriticalChip = CreateCriticalChip(bannerHdr.transform, "OverallCriticalChip", 0.652f, 0.12f, 0.772f, 0.88f, bSprite, font);
+
+        var overallPillObj = CreateBetaRect("OverallStatusPill", bannerHdr.transform, new Vector2(0.782f, 0.06f), new Vector2(1f, 0.94f));
+        c.betaP3OverallPillBg = AddBetaRoundedImage(overallPillObj, ColGreenPillBg, bSprite, false);
+        c.betaP3OverallPillText = CreateBetaTMP(overallPillObj.transform, "Text", "Optimal", 9.4f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
+        SetBetaAnchors(c.betaP3OverallPillText.rectTransform, 0.05f, 0.06f, 0.95f, 0.94f);
+        c.betaP3OverallPillText.enableAutoSizing = true;
+        c.betaP3OverallPillText.fontSizeMin = 7.4f;
+        c.betaP3OverallPillText.fontSizeMax = 9.5f;
+
+        var bannerDiv = CreateBetaRect("Divider", banner.transform, new Vector2(0.024f, 0.58f), new Vector2(0.976f, 0.592f));
+        AddBetaRoundedImage(bannerDiv, new Color(0.16f, 0.26f, 0.38f, 0.75f), null, false);
+
+        c.betaP3TakeawayText = CreateBetaTMP(banner.transform, "KeyTakeawayText",
+            "<color=#7DD3FC><b>Key Clinical Takeaway:</b></color> Consistent protocol adherence across patient briefing, sterility, clinical sequence, and technique.",
+            9.8f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.92f, 0.96f, 1f, 1f), font);
+        SetBetaAnchors(c.betaP3TakeawayText.rectTransform, 0.024f, 0.06f, 0.976f, 0.54f);
+        c.betaP3TakeawayText.enableAutoSizing = true;
+        c.betaP3TakeawayText.fontSizeMin = 7.8f;
+        c.betaP3TakeawayText.fontSizeMax = 9.8f;
+        c.betaP3TakeawayText.overflowMode = TextOverflowModes.Ellipsis;
+
+        // 2x2 Pillar Grid: 0=Sterility (Primary), 1=Sequence, 2=Technique, 3=Communication
+        c.betaP3PillarAccents = new Image[4];
+        c.betaP3PillarTitleTexts = new TMP_Text[4];
+        c.betaP3PillarCriticalChips = new GameObject[4];
+        c.betaP3PillarPillBgs = new Image[4];
+        c.betaP3PillarPillTexts = new TMP_Text[4];
+        c.betaP3PillarSegments = new Image[16];
+        c.betaP3PillarFeedbackTexts = new TMP_Text[4];
+
+        Vector2[] cardMins =
+        {
+            new Vector2(0.000f, 0.358f),
+            new Vector2(0.514f, 0.358f),
+            new Vector2(0.000f, 0.000f),
+            new Vector2(0.514f, 0.000f)
+        };
+        Vector2[] cardMaxs =
+        {
+            new Vector2(0.486f, 0.685f),
+            new Vector2(1.000f, 0.685f),
+            new Vector2(0.486f, 0.327f),
+            new Vector2(1.000f, 0.327f)
+        };
+        string[] pillarNames = { "STERILITY  <color=#94A3B8>(Primary)</color>", "SEQUENCE", "TECHNIQUE", "COMMUNICATION" };
+        string[] pillarDefaults =
+        {
+            "Sterile field maintained throughout — cotton balls were used once and discarded in the basin, and instruments remained on sterile surfaces.",
+            "All procedural stages followed validated clinical order — consent first, clean-to-dirty strokes, proper antiseptic sequence, and ordered draping.",
+            "Clean technical execution — downward single-pass strokes, proper forceps transfer, targeted water wash, two-handed draping, and accurate 6-slot setup.",
+            "Therapeutic consent statement delivered — clear student nurse role disclosure, two-way patient ID check, and reassuring sensory explanation."
+        };
+
+        for (int i = 0; i < 4; i++)
+        {
+            var pCard = CreateBetaCard($"PillarCard_{i}", page3.transform, cardMins[i], cardMaxs[i], pSprite, ColGreenBright);
+            c.betaP3PillarAccents[i] = pCard.transform.Find("LeftAccent")?.GetComponent<Image>();
+
+            var pHdr = CreateBetaRect("HeaderRow", pCard.transform, new Vector2(0.042f, 0.73f), new Vector2(0.962f, 0.94f));
+            var pTitle = CreateBetaTMP(pHdr.transform, "Title", pillarNames[i], 10.2f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.92f, 0.96f, 1f, 1f), font);
+            SetBetaAnchors(pTitle.rectTransform, 0f, 0f, 0.46f, 1f);
+            pTitle.enableAutoSizing = true;
+            pTitle.fontSizeMin = 7.6f;
+            pTitle.fontSizeMax = 10.2f;
+            c.betaP3PillarTitleTexts[i] = pTitle;
+
+            c.betaP3PillarCriticalChips[i] = CreateCriticalChip(pHdr.transform, "CriticalChip", 0.465f, 0.12f, 0.675f, 0.88f, bSprite, font);
+
+            var pPillObj = CreateBetaRect("StatusPill", pHdr.transform, new Vector2(0.688f, 0.04f), new Vector2(1f, 0.96f));
+            c.betaP3PillarPillBgs[i] = AddBetaRoundedImage(pPillObj, ColGreenPillBg, bSprite, false);
+            c.betaP3PillarPillTexts[i] = CreateBetaTMP(pPillObj.transform, "Text", "Optimal", 8.6f, FontStyles.Bold, TextAlignmentOptions.Center, ColGreenBright, font);
+            SetBetaAnchors(c.betaP3PillarPillTexts[i].rectTransform, 0.04f, 0.06f, 0.96f, 0.94f);
+            c.betaP3PillarPillTexts[i].enableAutoSizing = true;
+            c.betaP3PillarPillTexts[i].fontSizeMin = 6.8f;
+            c.betaP3PillarPillTexts[i].fontSizeMax = 8.8f;
+
+            Image[] segs = CreateSegmentedBar(pCard.transform, "PillarMeter", 0.042f, 0.555f, 0.962f, 0.675f, bSprite);
+            ApplySegmentedBar(segs, 4, ColGreenBright);
+            for (int s = 0; s < 4; s++) c.betaP3PillarSegments[i * 4 + s] = segs[s];
+
+            var pBody = CreateBetaTMP(pCard.transform, "FeedbackBody", pillarDefaults[i], 9.0f, FontStyles.Normal, TextAlignmentOptions.TopLeft, new Color(0.86f, 0.92f, 0.98f, 1f), font);
+            SetBetaAnchors(pBody.rectTransform, 0.042f, 0.06f, 0.962f, 0.505f);
+            pBody.enableAutoSizing = true;
+            pBody.fontSizeMin = 7.4f;
+            pBody.fontSizeMax = 9.2f;
+            pBody.lineSpacing = 2.5f;
+            pBody.overflowMode = TextOverflowModes.Ellipsis;
+            c.betaP3PillarFeedbackTexts[i] = pBody;
+        }
+
+        page3.SetActive(false);
+
+        // Persistent disclaimer strip across all three pages
+        var discStrip = CreateBetaRect("DisclaimerStrip", root.transform, new Vector2(0.028f, 0.114f), new Vector2(0.972f, 0.165f));
+        AddBetaRoundedImage(discStrip, new Color(0.045f, 0.072f, 0.125f, 0.94f), bSprite, false);
+        AddBetaOutline(discStrip, new Color(0.16f, 0.28f, 0.42f, 0.40f), new Vector2(1f, -1f));
+        c.disclaimerText = CreateBetaTMP(discStrip.transform, "DisclaimerText", EvaluationDisclaimer.Text, 7.8f, FontStyles.Italic, TextAlignmentOptions.Center, new Color(0.66f, 0.74f, 0.84f, 1f), font);
+        SetBetaAnchors(c.disclaimerText.rectTransform, 0.016f, 0.06f, 0.984f, 0.94f);
+        c.disclaimerText.enableAutoSizing = true;
+        c.disclaimerText.fontSizeMin = 6.5f;
+        c.disclaimerText.fontSizeMax = 8.0f;
+        c.disclaimerText.overflowMode = TextOverflowModes.Ellipsis;
+
+        // Five-button navigation footer (Back, Retry, Return to Menu, Exit, Next)
+        var footer = CreateBetaRect("FooterNavBar", root.transform, new Vector2(0.028f, 0.020f), new Vector2(0.972f, 0.106f));
         AddBetaRoundedImage(footer, new Color(0.055f, 0.090f, 0.150f, 0.96f), bSprite, false);
         AddBetaOutline(footer, new Color(0.16f, 0.32f, 0.48f, 0.45f), new Vector2(1f, -1f));
 
-        c.buttonRestart = CreateBetaButton("Button_Retry", footer.transform, "Retry", new Vector2(0.020f, 0.14f), new Vector2(0.320f, 0.86f), new Color(0.13f, 0.58f, 0.38f, 0.96f), bSprite, font);
-        c.buttonMainMenu = CreateBetaButton("Button_MainMenu", footer.transform, "Return to Menu", new Vector2(0.350f, 0.14f), new Vector2(0.650f, 0.86f), new Color(0.14f, 0.44f, 0.72f, 0.96f), bSprite, font);
-        c.buttonExit = CreateBetaButton("Button_Exit", footer.transform, "Exit", new Vector2(0.680f, 0.14f), new Vector2(0.980f, 0.86f), new Color(0.56f, 0.18f, 0.22f, 0.96f), bSprite, font);
+        c.buttonBack     = CreateBetaButton("Button_Back",     footer.transform, "Back",           new Vector2(0.014f, 0.14f), new Vector2(0.172f, 0.86f), new Color(0.14f, 0.28f, 0.44f, 0.96f), bSprite, font);
+        c.buttonRestart  = CreateBetaButton("Button_Retry",    footer.transform, "Retry",          new Vector2(0.200f, 0.14f), new Vector2(0.376f, 0.86f), new Color(0.13f, 0.58f, 0.38f, 0.96f), bSprite, font);
+        c.buttonMainMenu = CreateBetaButton("Button_MainMenu", footer.transform, "Return to Menu", new Vector2(0.392f, 0.14f), new Vector2(0.608f, 0.86f), new Color(0.14f, 0.44f, 0.72f, 0.96f), bSprite, font);
+        c.buttonExit     = CreateBetaButton("Button_Exit",     footer.transform, "Exit",           new Vector2(0.624f, 0.14f), new Vector2(0.800f, 0.86f), new Color(0.56f, 0.18f, 0.22f, 0.96f), bSprite, font);
+        c.buttonNext     = CreateBetaButton("Button_Next",     footer.transform, "Next",           new Vector2(0.828f, 0.14f), new Vector2(0.986f, 0.86f), new Color(0.08f, 0.48f, 0.62f, 0.96f), bSprite, font);
+
+        c.buttonBack.gameObject.SetActive(false);
+    }
+
+    private static Image[] CreateSegmentedBar(Transform parent, string name, float xMin, float yMin, float xMax, float yMax, Sprite sprite)
+    {
+        var container = CreateBetaRect(name, parent, new Vector2(xMin, yMin), new Vector2(xMax, yMax));
+        var segments = new Image[4];
+        const float gap = 0.025f;
+        float segWidth = (1f - gap * 3f) / 4f;
+        for (int i = 0; i < 4; i++)
+        {
+            float sx0 = i * (segWidth + gap);
+            float sx1 = sx0 + segWidth;
+            var segObj = CreateBetaRect($"Seg_{i}", container.transform, new Vector2(sx0, 0f), new Vector2(sx1, 1f));
+            segments[i] = AddBetaRoundedImage(segObj, ColSegmentEmpty, sprite, false);
+            AddBetaOutline(segObj, new Color(0.20f, 0.34f, 0.48f, 0.45f), new Vector2(0.8f, -0.8f));
+        }
+        return segments;
+    }
+
+    private static Image[] CreateCriterionBarRow(Transform parent, string name, string label, float yMin, float yMax, Sprite sprite, TMP_FontAsset font, out TMP_Text levelText)
+    {
+        var row = CreateBetaRect(name, parent, new Vector2(0.024f, yMin), new Vector2(0.976f, yMax));
+        var lbl = CreateBetaTMP(row.transform, "Label", label, 9.8f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, new Color(0.88f, 0.93f, 0.98f, 1f), font);
+        SetBetaAnchors(lbl.rectTransform, 0f, 0f, 0.275f, 1f);
+        lbl.enableAutoSizing = true;
+        lbl.fontSizeMin = 8.0f;
+        lbl.fontSizeMax = 10.0f;
+
+        Image[] segs = CreateSegmentedBar(row.transform, "Meter", 0.290f, 0.14f, 0.775f, 0.86f, sprite);
+
+        levelText = CreateBetaTMP(row.transform, "LevelAnchor", "Strong", 9.6f, FontStyles.Bold, TextAlignmentOptions.MidlineRight, ColGreenBright, font);
+        SetBetaAnchors(levelText.rectTransform, 0.790f, 0f, 1f, 1f);
+        levelText.enableAutoSizing = true;
+        levelText.fontSizeMin = 7.8f;
+        levelText.fontSizeMax = 9.8f;
+
+        return segs;
+    }
+
+    private static GameObject CreateCriticalChip(Transform parent, string name, float xMin, float yMin, float xMax, float yMax, Sprite sprite, TMP_FontAsset font)
+    {
+        var chip = CreateBetaRect(name, parent, new Vector2(xMin, yMin), new Vector2(xMax, yMax));
+        AddBetaRoundedImage(chip, ColCriticalBg, sprite, false);
+        AddBetaOutline(chip, new Color(0.98f, 0.42f, 0.42f, 0.75f), new Vector2(1f, -1f));
+        var txt = CreateBetaTMP(chip.transform, "Text", "CRITICAL", 7.8f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font);
+        SetBetaAnchors(txt.rectTransform, 0.04f, 0.04f, 0.96f, 0.96f);
+        txt.enableAutoSizing = true;
+        txt.fontSizeMin = 6.5f;
+        txt.fontSizeMax = 8.0f;
+        chip.SetActive(false);
+        return chip;
     }
 
     private static GameObject CreateBetaRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax)
@@ -671,16 +1112,28 @@ public class SummaryScreenController : MonoBehaviour
         return btn;
     }
 
-    private void PopulateBetaDashboard(CommunicationDebriefData debrief)
+    private void PopulateBetaDashboard(CommunicationDebriefData debrief, List<EvaluationEvent> events)
     {
-        var events = GetEvaluationEvents();
+        var activeEvents = events ?? GetEvaluationEvents();
 
-        // 0. Header: Tools Dropped Pill
+        int affectedCottons = GetAffectedCottonCount();
+        if (affectedCottons == 0)
+        {
+            affectedCottons = CountViolations(activeEvents,
+                ClinicalViolationType.Reused_Cotton_Ball,
+                ClinicalViolationType.Contaminated_Drop_Outside_Basin);
+        }
+
+        // Run Tree 1 (Communication) + Trees 2 & 3 (4-Pillar & Cross-Pillar Feedback).
+        var commFeedback = BuildCommunicationFeedback(debrief, activeEvents);
+        feedbackReport = SummaryFeedbackEngine.GenerateReport(matrixResult, activeEvents, commFeedback, affectedCottons);
+
+        // Page 1 header: tool drops pill
         int totalDrops = GetTotalToolDropCount();
         var dropEntries = GetToolDropBreakdownEntries();
         if (totalDrops == 0 && dropEntries.Count == 0)
         {
-            var dropEvents = FilterEventsByType(events, ClinicalViolationType.Floor_Drop_Instrument);
+            var dropEvents = FilterEventsByType(activeEvents, ClinicalViolationType.Floor_Drop_Instrument);
             if (dropEvents.Count > 0)
             {
                 totalDrops = dropEvents.Count;
@@ -707,60 +1160,61 @@ public class SummaryScreenController : MonoBehaviour
             SetPill(betaToolsDroppedPillBg, betaToolsDroppedPillText, dropLabel, ColRedBright, ColRedPillBg);
         }
 
-        // 1. Section 1: Dialogue (Perfect / Mid / Bad + Built Sentence + Short Feedback)
-        PopulateBetaDialogueSection(debrief, events);
+        // Page 1: session activity overview
+        PopulateBetaDialogueSection(debrief, activeEvents, commFeedback);
+        PopulateBetaPerinealSection(activeEvents, affectedCottons);
+        PopulateBetaDrapingAndTableSection(activeEvents, dropEntries, totalDrops);
 
-        // 2. Section 2: Perineal Cleaning (Stroke Faults + Cotton Dropped - N)
-        PopulateBetaPerinealSection(events);
+        // Page 2: communication profile
+        PopulateBetaPage2Communication(debrief, commFeedback);
 
-        // 3. Section 3: Draping & Table Prep (Combined Catches & Drops)
-        PopulateBetaDrapingAndTableSection(events, dropEntries, totalDrops);
+        // Page 3: clinical competency profile
+        PopulateBetaPage3Competency(feedbackReport);
     }
 
-    private void PopulateBetaDialogueSection(CommunicationDebriefData debrief, List<EvaluationEvent> events)
+    private static CommunicationFeedbackResult BuildCommunicationFeedback(CommunicationDebriefData debrief, List<EvaluationEvent> events)
     {
-        string tierLabel = "Perfect";
-        Color tierFg = ColGreenBright;
-        Color tierBg = ColGreenPillBg;
+        bool hasInadequate = CountViolations(events, ClinicalViolationType.Inadequate_Dialogue) > 0;
+        bool hasSuboptimal = CountViolations(events, ClinicalViolationType.Suboptimal_Dialogue) > 0;
 
-        if (debrief != null)
+        bool hasDebriefScores = debrief != null &&
+            (debrief.compositeScore > 0f || debrief.professionalismPercent > 0f ||
+             debrief.empathyPercent > 0f || debrief.clarityPercent > 0f ||
+             (debrief.decisionEntries != null && debrief.decisionEntries.Count > 0));
+
+        List<CommunicationSlotInput> slotInputs = null;
+        if (debrief?.decisionEntries != null && debrief.decisionEntries.Count > 0)
         {
-            if (debrief.compositeScore >= 80f)
+            slotInputs = new List<CommunicationSlotInput>(debrief.decisionEntries.Count);
+            for (int i = 0; i < debrief.decisionEntries.Count; i++)
             {
-                tierLabel = "Perfect";
-                tierFg = ColGreenBright;
-                tierBg = ColGreenPillBg;
-            }
-            else if (debrief.compositeScore >= 50f)
-            {
-                tierLabel = "Mid";
-                tierFg = ColAmberBright;
-                tierBg = ColAmberPillBg;
-            }
-            else
-            {
-                tierLabel = "Bad";
-                tierFg = ColRedBright;
-                tierBg = ColRedPillBg;
-            }
-        }
-        else
-        {
-            if (CountViolations(events, ClinicalViolationType.Inadequate_Dialogue) > 0)
-            {
-                tierLabel = "Bad";
-                tierFg = ColRedBright;
-                tierBg = ColRedPillBg;
-            }
-            else if (CountViolations(events, ClinicalViolationType.Suboptimal_Dialogue) > 0)
-            {
-                tierLabel = "Mid";
-                tierFg = ColAmberBright;
-                tierBg = ColAmberPillBg;
+                var entry = debrief.decisionEntries[i];
+                if (entry == null) continue;
+                slotInputs.Add(new CommunicationSlotInput
+                {
+                    slotIndex = (int)entry.category,
+                    slotLabel = entry.slotLabel,
+                    selectedPhrase = entry.selectedPhrase,
+                    isWeak = entry.isSuboptimalOrWrong
+                });
             }
         }
 
-        SetPill(betaDialogueTierPillBg, betaDialogueTierPillText, tierLabel, tierFg, tierBg);
+        return SummaryFeedbackEngine.EvaluateCommunication(
+            hasDebriefScores ? debrief.professionalismPercent : (float?)null,
+            hasDebriefScores ? debrief.empathyPercent : (float?)null,
+            hasDebriefScores ? debrief.clarityPercent : (float?)null,
+            hasDebriefScores ? debrief.compositeScore : (float?)null,
+            hasInadequateViolation: hasInadequate,
+            hasSuboptimalViolation: hasSuboptimal,
+            slots: slotInputs);
+    }
+
+    private void PopulateBetaDialogueSection(CommunicationDebriefData debrief, List<EvaluationEvent> events, CommunicationFeedbackResult commFeedback)
+    {
+        var comm = commFeedback ?? BuildCommunicationFeedback(debrief, events);
+        GetCompetencyColors(comm.level, out Color tierFg, out Color tierBg);
+        SetPill(betaDialogueTierPillBg, betaDialogueTierPillText, comm.levelLabel, tierFg, tierBg);
 
         if (betaDialogueSentenceText != null)
         {
@@ -772,7 +1226,173 @@ public class SummaryScreenController : MonoBehaviour
 
         if (betaDialogueFeedbackText != null)
         {
-            betaDialogueFeedbackText.text = BuildShortDialogueFeedback(debrief, tierLabel, events);
+            bool earlyToolTouch = CountViolations(events, ClinicalViolationType.Tool_Handled_Before_Consent) > 0;
+            string earlyNote = earlyToolTouch ? "  <color=#F87171>(Instrument handled before consent)</color>" : string.Empty;
+            string accentHex = comm.level == CompetencyLevel.Optimal ? "#34D399"
+                : (comm.level == CompetencyLevel.Suboptimal ? "#FBBF24" : "#F87171");
+            betaDialogueFeedbackText.text =
+                $"<color={accentHex}><b>Profile:</b></color> <b>{comm.archetypeTitle}</b> — {comm.rationale}{earlyNote}";
+        }
+    }
+
+    private void PopulateBetaPage2Communication(CommunicationDebriefData debrief, CommunicationFeedbackResult comm)
+    {
+        if (comm == null) return;
+
+        if (betaP2StatementText != null)
+        {
+            string builtSentence = BuildAssembledDialogueSentence(debrief);
+            betaP2StatementText.text = string.IsNullOrEmpty(builtSentence)
+                ? "<i>No patient consent statement was recorded in Step 1.</i>"
+                : $"\"{builtSentence}\"";
+        }
+
+        ApplyCriterionBar(betaP2ProfSegments, betaP2ProfLabelText, comm.professionalismLevel, comm.professionalismLabel);
+        ApplyCriterionBar(betaP2EmpSegments,  betaP2EmpLabelText,  comm.empathyLevel,         comm.empathyLabel);
+        ApplyCriterionBar(betaP2ClarSegments, betaP2ClarLabelText, comm.clarityLevel,         comm.clarityLabel);
+
+        GetCompetencyColors(comm.level, out Color levelFg, out _);
+        if (betaP2DebriefAccent != null) betaP2DebriefAccent.color = levelFg;
+
+        if (betaP2ArchetypeHeaderText != null)
+        {
+            betaP2ArchetypeHeaderText.color = levelFg;
+            string critPrefix = comm.isCritical ? "CRITICAL  •  " : string.Empty;
+            betaP2ArchetypeHeaderText.text = $"CLINICAL COMMUNICATION DEBRIEF  •  {critPrefix}{comm.archetypeTitle}";
+        }
+
+        if (betaP2DebriefBodyText != null)
+        {
+            var sb = new StringBuilder();
+            sb.Append(comm.rationale);
+
+            if (comm.nextRunFocusTips != null && comm.nextRunFocusTips.Count > 0)
+            {
+                sb.Append("\n<color=#FBBF24><b>Next-Run Focus:</b></color>");
+                int count = Mathf.Min(2, comm.nextRunFocusTips.Count);
+                for (int i = 0; i < count; i++)
+                {
+                    sb.Append("\n• ").Append(comm.nextRunFocusTips[i]);
+                }
+            }
+            else if (comm.level == CompetencyLevel.Optimal)
+            {
+                sb.Append("\n<color=#34D399><b>✓ Strength:</b></color> Maintain this clear, patient-centered consent sequence in skills lab practice.");
+            }
+
+            betaP2DebriefBodyText.text = sb.ToString();
+        }
+    }
+
+    private void PopulateBetaPage3Competency(SummaryFeedbackReport report)
+    {
+        if (report == null) return;
+
+        // Top Banner: Overall Session Profile + Tree 3 Key Clinical Takeaway
+        GetCompetencyColors(report.overallLevel, out Color overallFg, out Color overallBg);
+        if (betaP3OverallAccent != null) betaP3OverallAccent.color = overallFg;
+        ApplySegmentedBar(betaP3OverallSegments, report.overallSegments, overallFg);
+        if (betaP3OverallCriticalChip != null) betaP3OverallCriticalChip.SetActive(report.hasCritical);
+        SetPill(betaP3OverallPillBg, betaP3OverallPillText, report.overallLevelLabel, overallFg, overallBg);
+
+        if (betaP3TakeawayText != null)
+        {
+            betaP3TakeawayText.text =
+                $"<color=#7DD3FC><b>Key Clinical Takeaway:</b></color> {report.keyClinicalTakeaway}";
+        }
+
+        // 2x2 Grid: Sterility (Primary), Sequence, Technique, Communication
+        if (report.pillars == null) return;
+        for (int i = 0; i < 4 && i < report.pillars.Count; i++)
+        {
+            var pillar = report.pillars[i];
+            if (pillar == null) continue;
+
+            GetCompetencyColors(pillar.level, out Color pFg, out Color pBg);
+
+            if (betaP3PillarAccents != null && i < betaP3PillarAccents.Length && betaP3PillarAccents[i] != null)
+                betaP3PillarAccents[i].color = pFg;
+
+            if (betaP3PillarTitleTexts != null && i < betaP3PillarTitleTexts.Length && betaP3PillarTitleTexts[i] != null)
+                betaP3PillarTitleTexts[i].text = pillar.isPrimary
+                    ? $"{pillar.title}  <color=#94A3B8>(Primary)</color>"
+                    : pillar.title;
+
+            if (betaP3PillarCriticalChips != null && i < betaP3PillarCriticalChips.Length && betaP3PillarCriticalChips[i] != null)
+                betaP3PillarCriticalChips[i].SetActive(pillar.isCritical);
+
+            if (betaP3PillarPillBgs != null && betaP3PillarPillTexts != null &&
+                i < betaP3PillarPillBgs.Length && i < betaP3PillarPillTexts.Length)
+            {
+                SetPill(betaP3PillarPillBgs[i], betaP3PillarPillTexts[i], pillar.levelLabel, pFg, pBg);
+            }
+
+            if (betaP3PillarSegments != null && betaP3PillarSegments.Length >= (i + 1) * 4)
+            {
+                for (int s = 0; s < 4; s++)
+                {
+                    var seg = betaP3PillarSegments[i * 4 + s];
+                    if (seg != null) seg.color = s < pillar.segments ? pFg : ColSegmentEmpty;
+                }
+            }
+
+            if (betaP3PillarFeedbackTexts != null && i < betaP3PillarFeedbackTexts.Length && betaP3PillarFeedbackTexts[i] != null)
+                betaP3PillarFeedbackTexts[i].text = pillar.feedbackText;
+        }
+    }
+
+    private static void ApplyCriterionBar(Image[] segments, TMP_Text anchorLabel, CriterionBarLevel level, string labelText)
+    {
+        Color fill = GetCriterionBarColor(level);
+        ApplySegmentedBar(segments, (int)level, fill);
+        if (anchorLabel != null)
+        {
+            anchorLabel.text = labelText;
+            anchorLabel.color = fill;
+        }
+    }
+
+    private static void ApplySegmentedBar(Image[] segments, int filledCount, Color fillColor)
+    {
+        if (segments == null) return;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            if (segments[i] != null)
+                segments[i].color = i < filledCount ? fillColor : ColSegmentEmpty;
+        }
+    }
+
+    private static Color GetCriterionBarColor(CriterionBarLevel level)
+    {
+        switch (level)
+        {
+            case CriterionBarLevel.Strong: return ColGreenBright;
+            case CriterionBarLevel.Adequate: return ColAmberBright;
+            case CriterionBarLevel.Developing: return ColOrangeBright;
+            default: return ColRedBright;
+        }
+    }
+
+    private static void GetCompetencyColors(CompetencyLevel level, out Color fg, out Color bg)
+    {
+        switch (level)
+        {
+            case CompetencyLevel.Optimal:
+                fg = ColGreenBright;
+                bg = ColGreenPillBg;
+                break;
+            case CompetencyLevel.Suboptimal:
+                fg = ColAmberBright;
+                bg = ColAmberPillBg;
+                break;
+            case CompetencyLevel.NeedsPractice:
+                fg = ColOrangeBright;
+                bg = ColOrangePillBg;
+                break;
+            default:
+                fg = ColRedBright;
+                bg = ColRedPillBg;
+                break;
         }
     }
 
@@ -792,69 +1412,8 @@ public class SummaryScreenController : MonoBehaviour
         return string.Join(" ", parts);
     }
 
-    private static string BuildShortDialogueFeedback(CommunicationDebriefData debrief, string tierLabel, List<EvaluationEvent> events)
+    private void PopulateBetaPerinealSection(List<EvaluationEvent> events, int affectedCottons)
     {
-        bool earlyToolTouch = CountViolations(events, ClinicalViolationType.Tool_Handled_Before_Consent) > 0;
-        string earlyNote = earlyToolTouch ? "  <color=#F87171>(Touched instruments before consent)</color>" : string.Empty;
-
-        if (tierLabel == "Perfect")
-        {
-            return $"<color=#34D399><b>Feedback:</b></color> Clear student nurse introduction, two-way patient ID check, and reassuring procedure explanation.{earlyNote}";
-        }
-
-        var weakReasons = new List<string>();
-        if (debrief?.decisionEntries != null)
-        {
-            foreach (var entry in debrief.decisionEntries)
-            {
-                if (entry == null || !entry.isSuboptimalOrWrong) continue;
-                string slotShort = ShortDialogueSlotName(entry.slotLabel);
-                string note = CleanFaultText(entry.whyWrongNote);
-                if (!string.IsNullOrEmpty(note))
-                {
-                    // Keep only the first sentence of whyWrongNote for sleekness
-                    int dot = note.IndexOf('.');
-                    if (dot > 0 && dot < 85) note = note.Substring(0, dot);
-                    weakReasons.Add($"{slotShort}: {note}");
-                }
-                else
-                {
-                    weakReasons.Add(slotShort);
-                }
-            }
-        }
-
-        string tagColor = tierLabel == "Mid" ? "#FBBF24" : "#F87171";
-        if (weakReasons.Count > 0)
-        {
-            return $"<color={tagColor}><b>Feedback:</b></color> Improve {string.Join("  •  ", weakReasons.Take(2))}.{earlyNote}";
-        }
-
-        return tierLabel == "Mid"
-            ? $"<color=#FBBF24><b>Feedback:</b></color> Acceptable tone, but lacked complete two-way ID verification or sensory preparation.{earlyNote}"
-            : $"<color=#F87171><b>Feedback:</b></color> Inadequate consent statement — introduce your role, verify patient ID, and explain the procedure.{earlyNote}";
-    }
-
-    private static string ShortDialogueSlotName(string slotLabel)
-    {
-        if (string.IsNullOrEmpty(slotLabel)) return "Phrase";
-        string lower = slotLabel.ToLowerInvariant();
-        if (lower.Contains("intro")) return "Greeting";
-        if (lower.Contains("ident") || lower.Contains("verif")) return "Patient ID";
-        if (lower.Contains("explain") || lower.Contains("proced") || lower.Contains("sensory")) return "Explanation";
-        return slotLabel;
-    }
-
-    private void PopulateBetaPerinealSection(List<EvaluationEvent> events)
-    {
-        int affectedCottons = GetAffectedCottonCount();
-        if (affectedCottons == 0)
-        {
-            affectedCottons = CountViolations(events,
-                ClinicalViolationType.Reused_Cotton_Ball,
-                ClinicalViolationType.Contaminated_Drop_Outside_Basin);
-        }
-
         Color cottonFg = affectedCottons == 0 ? ColGreenBright : ColRedBright;
         Color cottonBg = affectedCottons == 0 ? ColGreenPillBg : ColRedPillBg;
         SetPill(betaCottonPillBg, betaCottonPillText, $"Cotton Dropped - {affectedCottons}", cottonFg, cottonBg);
@@ -869,14 +1428,7 @@ public class SummaryScreenController : MonoBehaviour
             if (e.violationType == ClinicalViolationType.Out_Of_Order_Stroke.ToString())
             {
                 string detail = CleanFaultText(e.detail);
-                if (!string.IsNullOrEmpty(detail))
-                {
-                    rawFaults.Add(detail);
-                }
-                else
-                {
-                    rawFaults.Add(CleanFaultText(e.action));
-                }
+                rawFaults.Add(!string.IsNullOrEmpty(detail) ? detail : CleanFaultText(e.action));
             }
             else if (e.violationType == ClinicalViolationType.Reverse_Wipe_Direction.ToString())
             {
@@ -933,7 +1485,7 @@ public class SummaryScreenController : MonoBehaviour
         else
         {
             betaPerinealBodyText.text =
-                "<color=#F87171><b>Stroke & Cleaning Faults:</b></color>\n" +
+                "<color=#F87171><b>Recorded Cleaning Observations:</b></color>\n" +
                 string.Join("\n", bullets);
         }
     }
@@ -941,6 +1493,7 @@ public class SummaryScreenController : MonoBehaviour
     private void PopulateBetaDrapingAndTableSection(List<EvaluationEvent> events, List<ToolDropSummaryEntry> dropEntries, int totalDrops)
     {
         var rawCatches = new List<string>();
+        bool hasCriticalMayo = false;
 
         foreach (var e in events)
         {
@@ -960,10 +1513,11 @@ public class SummaryScreenController : MonoBehaviour
             }
             else if (e.violationType == ClinicalViolationType.Unsterile_Mayo_Placement_Violation.ToString())
             {
+                hasCriticalMayo = true;
                 string detail = CleanFaultText(e.detail);
                 rawCatches.Add(!string.IsNullOrEmpty(detail)
-                    ? $"Mayo Stand: {detail}"
-                    : "Mayo Stand: Placed instrument on bare un-draped tray");
+                    ? $"CRITICAL — Mayo Stand: {detail}"
+                    : "CRITICAL — Mayo Stand: Placed instrument on bare undraped tray");
             }
             else if (e.violationType == ClinicalViolationType.Incorrect_Table_Slot.ToString())
             {
@@ -1003,9 +1557,13 @@ public class SummaryScreenController : MonoBehaviour
         }
 
         int issueCount = rawCatches.Count;
-        if (issueCount == 0)
+        if (hasCriticalMayo)
         {
-            SetPill(betaDrapingTablePillBg, betaDrapingTablePillText, "Clean", ColGreenBright, ColGreenPillBg);
+            SetPill(betaDrapingTablePillBg, betaDrapingTablePillText, "CRITICAL", Color.white, ColCriticalBg);
+        }
+        else if (issueCount == 0)
+        {
+            SetPill(betaDrapingTablePillBg, betaDrapingTablePillText, "Optimal", ColGreenBright, ColGreenPillBg);
         }
         else
         {
@@ -1020,14 +1578,14 @@ public class SummaryScreenController : MonoBehaviour
         if (bullets.Count == 0)
         {
             betaDrapingTableBodyText.text =
-                "<color=#34D399><b>✓ Draping & Table Setup Clean</b></color>\n" +
+                "<color=#34D399><b>✓ Draping & Table Setup Optimal</b></color>\n" +
                 "• All 4 mother zones & Mayo Stand draped in sterile order.\n" +
                 "• All 6 surgical instruments locked in their designated slots.";
         }
         else
         {
             betaDrapingTableBodyText.text =
-                "<color=#F87171><b>Draping & Table Catches:</b></color>\n" +
+                "<color=#F87171><b>Recorded Setup Observations:</b></color>\n" +
                 string.Join("\n", bullets);
         }
     }
@@ -1143,9 +1701,7 @@ public class SummaryScreenController : MonoBehaviour
         return EvaluationLogger.Instance?.events ?? new List<EvaluationEvent>();
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 0: OVERALL SUMMARY (Matches Uploaded Mockup & Mandatory 4-Stage Hierarchy)
-    // ═══════════════════════════════════════════════════════════════
+    // Multi-page fallback layout: Page 0 (overall summary)
 
     private void PopulatePage0_Overview(SimulationScoringRubricSO rubric, CommunicationDebriefData debrief)
     {
@@ -1372,9 +1928,7 @@ public class SummaryScreenController : MonoBehaviour
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 1: STAGE 1 DETAILS — DIALOGUE & DECISION-MAKING
-    // ═══════════════════════════════════════════════════════════════
+    // Page 1 fallback: dialogue details
 
     private void PopulatePage1_Dialogue(CommunicationDebriefData debrief)
     {
@@ -1473,9 +2027,7 @@ public class SummaryScreenController : MonoBehaviour
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 2: STAGE 2 DETAILS — PERINEAL CLEANING (SEPARATED SUB-CARDS)
-    // ═══════════════════════════════════════════════════════════════
+    // Page 2 fallback: perineal cleaning details
 
     private void PopulatePage2_Perineal()
     {
@@ -1540,9 +2092,7 @@ public class SummaryScreenController : MonoBehaviour
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 3: STAGE 3 DETAILS — DRAPING (SEPARATED SUB-CARDS)
-    // ═══════════════════════════════════════════════════════════════
+    // Page 3 fallback: draping details
 
     private void PopulatePage3_Draping()
     {
@@ -1587,9 +2137,7 @@ public class SummaryScreenController : MonoBehaviour
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 4: STAGE 4 DETAILS — TABLE PREPARATION
-    // ═══════════════════════════════════════════════════════════════
+    // Page 4 fallback: table preparation details
 
     private void PopulatePage4_TableAndFinal()
     {
@@ -1651,9 +2199,7 @@ public class SummaryScreenController : MonoBehaviour
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 5: DECISION MATRIX EVALUATION (PRESERVED + WIRED)
-    // ═══════════════════════════════════════════════════════════════
+    // Page 5 fallback: decision matrix table
 
     private void PopulatePage5_Matrix(SimulationScoringRubricSO rubric)
     {
@@ -1769,9 +2315,7 @@ public class SummaryScreenController : MonoBehaviour
         tmp.text = text;
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // PAGE 6+: MISTAKE GALLERY
-    // ═══════════════════════════════════════════════════════════════
+    // Page 6+ fallback: mistake gallery
 
     private void PopulateGalleryPage(int galleryPage)
     {
@@ -1818,9 +2362,7 @@ public class SummaryScreenController : MonoBehaviour
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // DATA HELPERS & LIFECYCLE
-    // ═══════════════════════════════════════════════════════════════
+    // Data helpers and lifecycle
 
     private int GetRecordedFinalScore()
     {
@@ -1974,7 +2516,7 @@ public class SummaryScreenController : MonoBehaviour
         return matches;
     }
 
-    // ── Save / Don't Save ──
+    // Session export controls
 
     public void SaveEvaluation()
     {
@@ -2052,6 +2594,7 @@ public class SummaryScreenController : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Instance == this) Instance = null;
         EvaluationReportExporter.OnSaveStateChanged -= HandleSaveStateChanged;
         foreach (var t in loadedThumbnails) if (t != null) Destroy(t);
         loadedThumbnails.Clear();

@@ -541,7 +541,7 @@ public class ToolItem : MonoBehaviour
         }
     }
 
-    // ── XR Events ──
+    // XR events
 
     private void OnGrabbed(SelectEnterEventArgs args)
     {
@@ -717,7 +717,7 @@ public class ToolItem : MonoBehaviour
         dropCo = null;
     }
 
-    // ── Correct Placement ──
+    // Placement handling
 
     public void MarkCorrect(Vector3 slotPos, Quaternion slotRot)
     {
@@ -846,7 +846,7 @@ public class ToolItem : MonoBehaviour
         rejectCo = null;
     }
 
-    // ── Warp ──
+    // Return warp
 
     public bool IsLockedOnTable2 => isLockedOnTable2;
     public void TeleportToTable2() => WarpToTable2();
@@ -917,7 +917,7 @@ public class ToolItem : MonoBehaviour
     public void SaveTable2Origin(Vector3 p, Quaternion r) { isLockedOnTable2 = true; table2Pos = p; table2Rot = r; }
     public void ResetOriginToTable1() { isLockedOnTable2 = false; }
 
-    // ── Color helpers ──
+    // Color helpers
 
     private void Tint(Color c)
     {

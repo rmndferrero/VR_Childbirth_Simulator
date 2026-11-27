@@ -1,12 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
-/// <summary>
-/// Attached to each stroke zone to manage the left-behind antiseptic coating.
-/// - In Phase 2 (7.5% Scrub): Leaves behind a translucent light-green puddle on completed zones.
-/// - In Phase 3 (Water Rinse): Fades away smoothly as water from the pitcher is poured over it.
-/// - In Phase 4 (10% Paint): Leaves behind a persistent dark iodine layer that STAYS permanently during draping.
-/// </summary>
+// Manages per-zone antiseptic coating layers: washable 7.5% scrub (Steps 3-4) and persistent 10% paint (Step 5).
 public class WashableIodinePuddle : MonoBehaviour
 {
     [Header("Antiseptic Layers")]

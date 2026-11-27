@@ -1,11 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// ScriptableObject defining a complete clinical phrase formulation scenario.
-/// Holds the available token pool, MCDM stage weights, evaluation threshold cutoffs,
-/// and natural patient dialogue responses.
-/// </summary>
+// Scenario asset holding the Step 1 phrase pool, slot weights, and score band thresholds.
 [CreateAssetMenu(fileName = "NewPhraseScenario", menuName = "VR Simulator/Phrase Formulation Scenario")]
 public class PhraseFormulationScenarioSO : ScriptableObject
 {

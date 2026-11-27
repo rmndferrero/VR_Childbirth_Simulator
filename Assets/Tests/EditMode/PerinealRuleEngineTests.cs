@@ -48,7 +48,7 @@ public class PerinealRuleEngineTests
         Assert.AreEqual(PerinealRuleDecision.AdvanceProgress, r1.decision);
         Assert.IsFalse(r1.resolvedReverseDirection);
 
-        // Frame 2..6: stay resting on Start (never reaches opposite endpoint, never flips reverse!)
+        // Stay at the start corridor across frames; direction should not flip.
         for (int i = 0; i < 5; i++)
         {
             var stay = BaseFacts(1, 0.15f, completed, 1);

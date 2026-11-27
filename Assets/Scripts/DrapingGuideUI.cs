@@ -4,10 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// Modern floating HUD banner tracking the sterile draping sequence:
-/// 1. Under Buttocks -> 2. Abdomen -> Left or Right Leg (either order).
-/// </summary>
+// Floating progress banner tracking the sterile draping sequence (patient zones and Mayo stand).
 public class DrapingGuideUI : MonoBehaviour
 {
     public static DrapingGuideUI Instance { get; private set; }
@@ -32,9 +29,9 @@ public class DrapingGuideUI : MonoBehaviour
     public TMP_Text[] stepDotSubTexts = new TMP_Text[4];
 
     [Header("Colors")]
-    public Color completedColor = new Color(0.10f, 0.78f, 0.45f, 1f);   // Vibrant Emerald Green
-    public Color activeColor = new Color(0.15f, 0.75f, 1.00f, 1f);      // Glowing Cyan Blue
-    public Color upcomingColor = new Color(0.18f, 0.24f, 0.32f, 0.85f);  // Dark Slate
+    public Color completedColor = new Color(0.10f, 0.78f, 0.45f, 1f);
+    public Color activeColor = new Color(0.15f, 0.75f, 1.00f, 1f);
+    public Color upcomingColor = new Color(0.18f, 0.24f, 0.32f, 0.85f);
 
     [Header("Audio")]
     public AudioSource audioSource;
@@ -94,6 +91,7 @@ public class DrapingGuideUI : MonoBehaviour
             drapingManager.OnDrapePlaced -= HandleDrapePlaced;
             drapingManager.OnAllDrapesCompleted -= HandleAllDrapesCompleted;
         }
+        if (Instance == this) Instance = null;
     }
 
     public void Show()
@@ -270,7 +268,7 @@ public class DrapingGuideUI : MonoBehaviour
 
     public void ShowFeedback(string text, float duration)
     {
-        if (liveFeedbackBanner == null) return;
+        if (liveFeedbackBanner == null || !isActiveAndEnabled) return;
 
         if (feedbackCoroutine != null) StopCoroutine(feedbackCoroutine);
         feedbackCoroutine = StartCoroutine(FeedbackRoutine(text, duration));

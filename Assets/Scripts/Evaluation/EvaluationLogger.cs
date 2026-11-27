@@ -2,11 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Structured evaluation log for the Decision Matrix (parallel to the legacy score).
-/// Plain C# singleton: VRDemoGameManager binds it on Awake and resets it in InitializeSimulation.
-/// It only records; it never changes gameplay or VRDemoGameManager.currentScore.
-/// </summary>
+// Session event log consumed by DecisionMatrixEvaluator and SummaryScreenController.
 public class EvaluationLogger
 {
     private static EvaluationLogger instance;
@@ -15,10 +11,7 @@ public class EvaluationLogger
     public readonly List<EvaluationEvent> events = new List<EvaluationEvent>();
     public readonly List<StepTiming> stepTimings = new List<StepTiming>();
 
-    /// <summary>Raised after every logged event (capture service / live UI can listen).</summary>
     public event Action<EvaluationEvent> OnEventLogged;
-
-    /// <summary>Raised by ResetSession with the new session id (used to name capture / export files).</summary>
     public event Action<string> OnSessionReset;
 
     public string SessionId { get; private set; } = DateTime.Now.ToString("yyyyMMdd_HHmmss");
@@ -32,7 +25,7 @@ public class EvaluationLogger
     {
         get
         {
-            if (matrix == null) matrix = ScriptableObject.CreateInstance<DecisionMatrixSO>(); // placeholder defaults
+            if (matrix == null) matrix = ScriptableObject.CreateInstance<DecisionMatrixSO>();
             return matrix;
         }
         set => matrix = value;
@@ -54,6 +47,13 @@ public class EvaluationLogger
         }
     }
 
+    public void Unbind(VRDemoGameManager manager)
+    {
+        if (manager == null || boundManager != manager) return;
+        boundManager.OnSimulationPhaseChanged -= HandlePhaseChanged;
+        boundManager = null;
+    }
+
     public void ResetSession()
     {
         events.Clear();
@@ -65,7 +65,7 @@ public class EvaluationLogger
         OnSessionReset?.Invoke(SessionId);
     }
 
-    // ── Step timing ──
+    // Step timing
 
     private void HandlePhaseChanged(SimulationPhase phase)
     {
@@ -80,7 +80,7 @@ public class EvaluationLogger
         stepTimings.Add(new StepTiming { step = step, startTime = now });
     }
 
-    // ── Logging API ──
+    // Event logging
 
     public EvaluationEvent LogCorrect(string action, MatrixCriterion criterion = MatrixCriterion.Unclassified, string detail = "")
     {
@@ -120,13 +120,11 @@ public class EvaluationLogger
         return Add(e);
     }
 
-    /// <summary>Logs a violation to the Decision Matrix only; the legacy score is not touched.</summary>
     public EvaluationEvent LogMatrixOnlyViolation(ClinicalViolationType type, string action, string detail = "")
     {
         return LogViolation(type, action, detail, 0, false);
     }
 
-    /// <summary>Free-text mistakes (RecordMistake) are classified by keyword; unknown text is logged unclassified.</summary>
     public EvaluationEvent LogFreeTextMistake(string text, int legacyPenalty, bool legacyPenaltyApplied)
     {
         string readable = string.IsNullOrEmpty(text) ? "Mistake" : text.Replace('_', ' ');
@@ -176,15 +174,18 @@ public class EvaluationLogger
         return e;
     }
 
-    // ── Evaluation ──
+    // Evaluation
 
-    public DecisionMatrixResult Evaluate(SimulationScoringRubricSO rubric, CommunicationDebriefData communication)
+    public DecisionMatrixResult Evaluate(
+        SimulationScoringRubricSO rubric,
+        CommunicationDebriefData communication,
+        IEnumerable<EvaluationEvent> overrideEvents = null)
     {
-        // The serialized debrief field is never null on the manager; all-zero means the phrase board never ran.
+        // Serialized debrief fields default to non-null; all-zero indicates Step 1 did not run.
         bool hasComm = communication != null &&
                        (communication.compositeScore > 0f || communication.professionalismPercent > 0f ||
                         communication.empathyPercent > 0f || communication.clarityPercent > 0f);
         float? comm = hasComm ? communication.compositeScore : (float?)null;
-        return DecisionMatrixEvaluator.Evaluate(Matrix.ToConfig(rubric), events, comm);
+        return DecisionMatrixEvaluator.Evaluate(Matrix.ToConfig(rubric), overrideEvents ?? events, comm);
     }
 }

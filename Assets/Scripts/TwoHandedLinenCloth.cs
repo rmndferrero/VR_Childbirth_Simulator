@@ -5,12 +5,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-/// <summary>
-/// Controls dual grab points and two-handed interaction for sterile linen drapes:
-/// - Uses native XRI multi-grab routing with dedicated Left and Right attach points.
-/// - Automatically snaps back to Table 1 if dropped or rejected.
-/// - Enforces two-handed holding requirement for sterile draping.
-/// </summary>
+// Two-handed XR grab behavior for sterile drapes with automatic return to Table 1 on drop.
 [RequireComponent(typeof(XRGrabInteractable))]
 public class TwoHandedLinenCloth : MonoBehaviour
 {
@@ -31,6 +26,7 @@ public class TwoHandedLinenCloth : MonoBehaviour
     private XRGrabInteractable grab;
     private Rigidbody rb;
     private bool isBeingHeld = false;
+    private bool isProgrammaticReset = false;
     private float lastOneHandWarningTime = 0f;
     private Coroutine returnCo;
 
@@ -160,6 +156,8 @@ public class TwoHandedLinenCloth : MonoBehaviour
 
     private void OnSelectExited(SelectExitEventArgs args)
     {
+        if (isProgrammaticReset) return;
+
         if (grab == null || grab.interactorsSelecting.Count == 0)
         {
             isBeingHeld = false;
@@ -170,9 +168,11 @@ public class TwoHandedLinenCloth : MonoBehaviour
                 rb.useGravity = true;
             }
 
-            // Start auto-return timer to Table 1 if unheld
             if (returnCo != null) StopCoroutine(returnCo);
-            returnCo = StartCoroutine(AutoReturnToTable1Routine(0.85f));
+            if (isActiveAndEnabled)
+            {
+                returnCo = StartCoroutine(AutoReturnToTable1Routine(0.85f));
+            }
         }
         else
         {
@@ -288,10 +288,19 @@ public class TwoHandedLinenCloth : MonoBehaviour
             var mgr = grab.interactionManager;
             if (mgr != null)
             {
-                var selecting = new List<IXRSelectInteractor>(grab.interactorsSelecting);
-                foreach (var holder in selecting)
+                // Suppress re-entrant OnSelectExited auto-return scheduling while releasing holders synchronously.
+                isProgrammaticReset = true;
+                try
                 {
-                    mgr.SelectExit(holder, grab);
+                    var selecting = new List<IXRSelectInteractor>(grab.interactorsSelecting);
+                    foreach (var holder in selecting)
+                    {
+                        mgr.SelectExit(holder, grab);
+                    }
+                }
+                finally
+                {
+                    isProgrammaticReset = false;
                 }
             }
         }
@@ -314,9 +323,12 @@ public class TwoHandedLinenCloth : MonoBehaviour
 
         if (rb != null)
         {
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
             rb.isKinematic = true;
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
         }
 
         Physics.SyncTransforms();

@@ -20,8 +20,10 @@ public class VRSceneTransitionFader : MonoBehaviour
     private Canvas fadeCanvas;
     private CanvasGroup canvasGroup;
     private Image fadeImage;
+    private Material runtimeFadeMaterial;
     private Camera targetCamera;
     private Coroutine activeFadeCo;
+    private bool isLoadingScene;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoEnsureInstance()
@@ -57,15 +59,29 @@ public class VRSceneTransitionFader : MonoBehaviour
     private void OnEnable()
     {
         SceneManager.sceneLoaded += HandleSceneLoaded;
+        Application.onBeforeRender += SyncCanvasToCamera;
     }
 
     private void OnDisable()
     {
         SceneManager.sceneLoaded -= HandleSceneLoaded;
+        Application.onBeforeRender -= SyncCanvasToCamera;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        if (runtimeFadeMaterial != null)
+        {
+            Destroy(runtimeFadeMaterial);
+            runtimeFadeMaterial = null;
+        }
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        isLoadingScene = false;
+        targetCamera = Camera.main;
         EnsureCanvasExists();
         FadeIn();
     }
@@ -77,6 +93,8 @@ public class VRSceneTransitionFader : MonoBehaviour
         if (fadeCanvas == null)
         {
             var canvasObj = new GameObject("VR_Fade_Overlay");
+            // Keep overlay parented under this DontDestroyOnLoad object so unloading a scene
+            // does not destroy the overlay or leak its runtime material.
             canvasObj.transform.SetParent(transform, false);
 
             fadeCanvas = canvasObj.AddComponent<Canvas>();
@@ -107,31 +125,29 @@ public class VRSceneTransitionFader : MonoBehaviour
             var shader = Shader.Find("UI/NoZTest");
             if (shader != null)
             {
-                fadeImage.material = new Material(shader);
+                runtimeFadeMaterial = new Material(shader);
+                fadeImage.material = runtimeFadeMaterial;
             }
         }
 
-        AttachToCamera();
+        SyncCanvasToCamera();
     }
 
-    private void AttachToCamera()
+    private void SyncCanvasToCamera()
     {
+        if (fadeCanvas == null) return;
         if (targetCamera == null) targetCamera = Camera.main;
-        if (targetCamera != null && fadeCanvas != null)
-        {
-            fadeCanvas.transform.SetParent(targetCamera.transform, false);
-            fadeCanvas.transform.localPosition = new Vector3(0f, 0f, 0.10f);
-            fadeCanvas.transform.localRotation = Quaternion.identity;
-        }
+        if (targetCamera == null) return;
+
+        Transform camT = targetCamera.transform;
+        fadeCanvas.transform.SetPositionAndRotation(
+            camT.TransformPoint(0f, 0f, 0.10f),
+            camT.rotation);
     }
 
     private void LateUpdate()
     {
-        if (targetCamera == null) targetCamera = Camera.main;
-        if (targetCamera != null && fadeCanvas != null && fadeCanvas.transform.parent != targetCamera.transform)
-        {
-            AttachToCamera();
-        }
+        SyncCanvasToCamera();
     }
 
     public static void FadeToScene(string sceneName, float duration = 0.65f)
@@ -147,6 +163,8 @@ public class VRSceneTransitionFader : MonoBehaviour
 
     public void StartFadeAndLoad(string sceneName, float duration)
     {
+        if (isLoadingScene) return;
+        isLoadingScene = true;
         if (activeFadeCo != null) StopCoroutine(activeFadeCo);
         activeFadeCo = StartCoroutine(FadeAndLoadRoutine(sceneName, duration));
     }
@@ -167,6 +185,14 @@ public class VRSceneTransitionFader : MonoBehaviour
     {
         EnsureCanvasExists();
         if (canvasGroup == null) yield break;
+
+        if (duration <= 0f)
+        {
+            canvasGroup.alpha = toAlpha;
+            onComplete?.Invoke();
+            activeFadeCo = null;
+            yield break;
+        }
 
         float elapsed = 0f;
         while (elapsed < duration)

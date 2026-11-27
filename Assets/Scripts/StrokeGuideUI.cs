@@ -4,14 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// Sleek, modern floating HUD banner tracking the 9-ball perineal sequence.
-/// Preserves 100% visual styling consistency with DrapingGuideUI and the rest of the simulation.
-/// Supports Memory-Based Assessment Mode:
-/// - By default (0-2 mistakes), masks the active anatomical target name and direction so the student decides from memory.
-/// - Upon 3 mistakes on the active stroke, reveals the exact anatomical target name (with Left/Right notation) and technique.
-/// - Completed steps lock in with vibrant emerald green checkmarks (✓) and their confirmed anatomical names.
-/// </summary>
+// Floating progress banner for the 9-ball perineal sequence, masking zone names until 3 mistakes or completion.
 public class StrokeGuideUI : MonoBehaviour
 {
     [Header("Root Canvas")]
@@ -40,9 +33,9 @@ public class StrokeGuideUI : MonoBehaviour
     public int mistakesToRevealTarget = 3;
 
     [Header("Colors")]
-    public Color completedColor = new Color(0.10f, 0.78f, 0.45f, 1f); // Vibrant Emerald Green
-    public Color activeColor = new Color(0.15f, 0.75f, 1.00f, 1f);   // Glowing Cyan Blue
-    public Color upcomingColor = new Color(0.18f, 0.24f, 0.32f, 0.85f); // Dark Slate
+    public Color completedColor = new Color(0.10f, 0.78f, 0.45f, 1f);
+    public Color activeColor = new Color(0.15f, 0.75f, 1.00f, 1f);
+    public Color upcomingColor = new Color(0.18f, 0.24f, 0.32f, 0.85f);
 
     [Header("Audio")]
     public AudioSource audioSource;
@@ -77,26 +70,50 @@ public class StrokeGuideUI : MonoBehaviour
 
     private StrokeTrackingManager trackingManager;
     private Coroutine feedbackCoroutine;
+    private bool isSubscribed;
 
     private void Awake()
     {
-        trackingManager = FindFirstObjectByType<StrokeTrackingManager>();
-        if (trackingManager != null)
-        {
-            trackingManager.OnStrokeAdvanced += HandleStrokeAdvanced;
-            trackingManager.OnStrokeValidated += HandleStrokeValidated;
-            trackingManager.OnMistakeZoneTriggered += HandleMistakeZoneTriggered;
-        }
+        EnsureSubscribed();
+    }
+
+    private void OnEnable()
+    {
+        EnsureSubscribed();
+    }
+
+    private void OnDisable()
+    {
+        Unsubscribe();
+        feedbackCoroutine = null;
     }
 
     private void OnDestroy()
     {
-        if (trackingManager != null)
+        Unsubscribe();
+    }
+
+    private void EnsureSubscribed()
+    {
+        if (trackingManager == null) trackingManager = FindFirstObjectByType<StrokeTrackingManager>();
+        if (trackingManager != null && !isSubscribed)
+        {
+            trackingManager.OnStrokeAdvanced += HandleStrokeAdvanced;
+            trackingManager.OnStrokeValidated += HandleStrokeValidated;
+            trackingManager.OnMistakeZoneTriggered += HandleMistakeZoneTriggered;
+            isSubscribed = true;
+        }
+    }
+
+    private void Unsubscribe()
+    {
+        if (trackingManager != null && isSubscribed)
         {
             trackingManager.OnStrokeAdvanced -= HandleStrokeAdvanced;
             trackingManager.OnStrokeValidated -= HandleStrokeValidated;
             trackingManager.OnMistakeZoneTriggered -= HandleMistakeZoneTriggered;
         }
+        isSubscribed = false;
     }
 
     public void Show()
@@ -300,7 +317,7 @@ public class StrokeGuideUI : MonoBehaviour
 
     private void ShowFeedback(string text, float duration)
     {
-        if (liveFeedbackBanner == null) return;
+        if (liveFeedbackBanner == null || !isActiveAndEnabled) return;
 
         if (feedbackCoroutine != null) StopCoroutine(feedbackCoroutine);
         feedbackCoroutine = StartCoroutine(FeedbackRoutine(text, duration));

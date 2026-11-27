@@ -69,9 +69,7 @@ public class CleaningProgressUI : MonoBehaviour
         if (rootCanvas != null) rootCanvas.SetActive(false);
     }
 
-    /// <summary>
-    /// Configures the UI for Step 1: Preliminary Water Wash.
-    /// </summary>
+    // Step 2: preliminary water wash setup.
     public void ResetProgress(string title = "Step 1: Preliminary Water Wash")
     {
         currentTitle = title;
@@ -87,9 +85,7 @@ public class CleaningProgressUI : MonoBehaviour
         if (percentageText != null) percentageText.text = "0%";
     }
 
-    /// <summary>
-    /// Configures the UI for Step 3: Antiseptic Water Rinse.
-    /// </summary>
+    // Step 4: antiseptic rinse setup.
     public void ResetForRinse(string title = "Step 3: Antiseptic Rinse")
     {
         currentTitle = title;
@@ -105,9 +101,6 @@ public class CleaningProgressUI : MonoBehaviour
         if (percentageText != null) percentageText.text = "0%";
     }
 
-    /// <summary>
-    /// Reports water pouring during Step 1 (Preliminary Water Wash).
-    /// </summary>
     public void ReportWashStep1(float deltaTime)
     {
         if (isComplete || isRinsePhase) return;
@@ -131,9 +124,6 @@ public class CleaningProgressUI : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Updates progress during Step 3 (Rinse) based directly on light-green puddles washed away.
-    /// </summary>
     public void UpdateRinseProgress(float progress01)
     {
         if (isComplete || !isRinsePhase) return;

@@ -27,7 +27,11 @@ public class DrapingZoneTrigger : MonoBehaviour
         if (drapingManager == null) drapingManager = FindFirstObjectByType<MotherDrapingManager>();
         if (drapingManager == null || !drapingManager.isDrapingActive) return;
 
-        dwellTimer = 0f;
+        // Only reset dwell timer for actual linen colliders so nearby hand/controller colliders do not interrupt placement.
+        if (GetLinenObject(other) != null)
+        {
+            dwellTimer = 0f;
+        }
     }
 
     private void OnTriggerStay(Collider other)
@@ -67,7 +71,10 @@ public class DrapingZoneTrigger : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
-        dwellTimer = 0f;
+        if (GetLinenObject(other) != null)
+        {
+            dwellTimer = 0f;
+        }
     }
 
     private GameObject GetLinenObject(Collider col)

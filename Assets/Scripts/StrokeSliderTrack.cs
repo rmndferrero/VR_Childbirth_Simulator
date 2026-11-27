@@ -9,13 +9,7 @@ public enum SliderVisualState
     Dimmed
 }
 
-/// <summary>
-/// Attached to each of the 9 3D on-skin stroke slider GameObjects in the scene.
-/// Allows the user to select, move, and adjust the Start and End points (or StartNode/EndNode) directly in the Scene View.
-/// Renders hollow concentric holographic reticles (100% transparent center so anatomy is visible),
-/// delicate dashed blueprint lines, active wiping beam with sparkle particles, 3-mistake pulse hints,
-/// and bidirectional support for Stroke 2 (Mons Pubis).
-/// </summary>
+// Renders the 3D stroke guide endpoints, line progress, and hint pulse for one perineal zone.
 [ExecuteInEditMode]
 public class StrokeSliderTrack : MonoBehaviour
 {

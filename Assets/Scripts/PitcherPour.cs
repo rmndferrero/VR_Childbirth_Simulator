@@ -2,16 +2,11 @@ using System;
 using UnityEngine;
 using System.Collections.Generic;
 
-/// <summary>
-/// Controls the Perineal Water Pitcher pour mechanics:
-/// - Tilting beyond threshold pours water from the calibrated SpoutOrigin.
-/// - Custom Scene View Gizmos allow 1-click manual positioning of the spout tip in Unity Editor.
-/// - Washes antiseptic / iodine puddles during Step 2 (Wash) and Step 4 (Rinse).
-/// </summary>
+// Handles sterile water pouring in Step 2 (preliminary wash) and Step 4 (antiseptic rinse).
 public class PitcherPour : MonoBehaviour
 {
-    [Header("Manual Spout Calibration")]
-    [Tooltip("The exact physical point where water pours from. You can move and rotate this freely in Scene View!")]
+    [Header("Spout Calibration")]
+    [Tooltip("Point where the water stream originates.")]
     public Transform spoutOrigin;
 
     [Header("Visual Settings")]

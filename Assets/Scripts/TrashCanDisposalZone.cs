@@ -1,9 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Dedicated interior disposal zone component placed inside the TrashCan opening.
-/// Inherits all isolated, zero-forceps-interference disposal logic from WasteBasin.
-/// </summary>
+// Interior disposal trigger inside the waste basin opening.
 public class TrashCanDisposalZone : WasteBasin
 {
 }

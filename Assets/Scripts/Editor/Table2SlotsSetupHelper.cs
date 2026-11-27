@@ -75,7 +75,7 @@ public class Table2SlotsSetupHelper : MonoBehaviour
             GameObject slotObj;
             if (existingSlot != null)
             {
-                // PRESERVE user's adjusted position!
+                // Keep existing slot transform.
                 slotObj = existingSlot.gameObject;
             }
             else

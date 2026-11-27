@@ -1,10 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Smoothly positions and rotates a floating VR UI canvas in front of the player's head.
-/// Uses smooth damping and spherical interpolation (lazy billboarding) so the canvas stays
-/// comfortably in view without the jitter or motion sickness caused by rigid camera attachment.
-/// </summary>
+// Smoothly positions and rotates a floating VR canvas in front of the headset.
 public class VRHeadFollower : MonoBehaviour
 {
     [Header("Distance & Height")]
@@ -68,8 +64,10 @@ public class VRHeadFollower : MonoBehaviour
 
         Vector3 targetPos = camPos + camFwd * targetDistance + Vector3.up * heightOffset;
 
-        // Smooth position follow
-        transform.position = Vector3.SmoothDamp(transform.position, targetPos, ref currentVelocity, 1f / followSpeed);
+        // Guard against followSpeed <= 0 to avoid division by zero / NaN smoothTime.
+        float safeSpeed = Mathf.Max(0f, followSpeed);
+        float smoothTime = safeSpeed > 0.001f ? (1f / safeSpeed) : 0f;
+        transform.position = Vector3.SmoothDamp(transform.position, targetPos, ref currentVelocity, smoothTime);
 
         // Calculate rotation facing user
         Vector3 dirToCam = transform.position - camPos;
@@ -82,7 +80,7 @@ public class VRHeadFollower : MonoBehaviour
 
             if (angleDiff > angleDeadzone)
             {
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * followSpeed);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * safeSpeed);
             }
         }
     }

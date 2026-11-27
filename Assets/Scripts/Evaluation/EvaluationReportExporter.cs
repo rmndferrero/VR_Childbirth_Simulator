@@ -6,11 +6,7 @@ using System.Linq;
 using System.Text;
 using UnityEngine;
 
-/// <summary>
-/// Fills the Decision Matrix fields of a SimulationRecord and writes the session export
-/// (record JSON, events CSV, matrix CSV, self-contained HTML instructor report) into the
-/// session folder next to the gameplay captures. Never changes the legacy score fields.
-/// </summary>
+// Populates Decision Matrix fields on SimulationRecord and builds optional diagnostic CSV/HTML exports.
 public static class EvaluationReportExporter
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -124,7 +120,7 @@ public static class EvaluationReportExporter
         }
     }
 
-    // ── CSV ──
+    // CSV export
 
     public static string BuildEventsCsv(SimulationRecord record)
     {
@@ -173,7 +169,7 @@ public static class EvaluationReportExporter
         return quote ? $"\"{s}\"" : s;
     }
 
-    // ── HTML ──
+    // HTML report
 
     public static string BuildHtmlReport(SimulationRecord record, SimulationScoringRubricSO rubric, string folder)
     {

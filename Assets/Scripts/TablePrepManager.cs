@@ -4,15 +4,12 @@ using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
 
-/// <summary>
-/// Manages Step 7 (Mayo Table Setup / Tool Preparation).
-/// Handles the 6 placement slots on Table 2, integrates with MayoSetupConfirmationUI,
-/// allows students to arrange instruments, validates order upon confirmation ("Perfect" vs "One is wrong"),
-/// and resets misplaced tools back to Table 1 until the student perfects the order.
-/// </summary>
+// Manages Step 7 Mayo table setup, enforcing the sterile drape check and validating the 6 instrument slots.
 public class TablePrepManager : MonoBehaviour
 {
     public static TablePrepManager Instance { get; private set; }
+
+    private const float SlotHoverRadius = 0.14f;
 
     [Header("Table 2 Slots (Slots 1 to 6)")]
     [Tooltip("All Table 2 slots in order.")]
@@ -30,7 +27,7 @@ public class TablePrepManager : MonoBehaviour
     public AudioClip wrongSlotClip;
     public AudioClip allSlotsCompletedClip;
 
-    [Header("UI Feedback (Optional legacy)")]
+    [Header("Status Text")]
     public TMP_Text statusText;
 
     [Header("State")]
@@ -47,10 +44,20 @@ public class TablePrepManager : MonoBehaviour
     private void Awake()
     {
         if (Instance == null) Instance = this;
+        else if (Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         if (audioSource == null) audioSource = GetComponent<AudioSource>();
 
         CacheSlots();
         AbsorbTable2ReferenceDuplicatesIfPresent();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void Start()
@@ -70,9 +77,8 @@ public class TablePrepManager : MonoBehaviour
             return;
         }
 
-        // Find the single closest slot to any currently held tool
         TablePrepSlot bestSlot = null;
-        float bestDist = 0.14f; // Tight radius so only the slot directly underneath triggers
+        float bestDist = SlotHoverRadius;
 
         foreach (var tool in ToolItem.AllToolsInScene)
         {
@@ -141,13 +147,10 @@ public class TablePrepManager : MonoBehaviour
         }
 
         UpdateStatusUI();
-        Debug.Log($"[TablePrepManager] Step 7 Started! {slots.Count} tool slots active on Table 2.");
+        Debug.Log($"[TablePrepManager] Step 7 started with {slots.Count} tool slots.");
     }
 
-    /// <summary>
-    /// Checks if a tool released near Table 2 should snap to a slot or be rejected immediately (Option 2A).
-    /// Returns true if handled by TablePrepManager.
-    /// </summary>
+    // Handles tool release near Table 2, rejecting placement if the Mayo stand is not draped yet.
     public bool TryHandleToolRelease(ToolItem tool)
     {
         if (tool == null || tool.GetComponent<TwoHandedLinenCloth>() != null) return false;
@@ -218,7 +221,7 @@ public class TablePrepManager : MonoBehaviour
             }
         }
 
-        // Blind slotting: snap ANY dropped surgical instrument neutrally with zero pass/fail feedback until Submit
+        // Snap neutrally until the student confirms the full layout.
         closestAvailableSlot.SnapCorrectTool(tool);
         PlaySound(correctSlotClip);
 
@@ -251,11 +254,7 @@ public class TablePrepManager : MonoBehaviour
         RecordMistake($"Slot {slot?.slotNumber}: placed {actual} instead of {expected}");
     }
 
-    /// <summary>
-    /// Validates the full Mayo Table layout when the player presses [ Confirm Tool Setup ].
-    /// Says "Perfect" if all 6 tools are in the correct slots;
-    /// Says "One or more tools are wrong" and resets misplaced tools to Table 1 if any are wrong.
-    /// </summary>
+    // Validates all six instrument positions on confirmation and returns misplaced tools to Table 1.
     public void ValidateAndConfirmSetup()
     {
         if (!isTablePrepActive || isTablePrepCompleted) return;
@@ -302,7 +301,7 @@ public class TablePrepManager : MonoBehaviour
             }
         }
 
-        // Case A: 100% PERFECT!
+        // All slots matched.
         if (wrongSlots.Count == 0 && correctCount == slots.Count)
         {
             PlaySound(allSlotsCompletedClip != null ? allSlotsCompletedClip : correctSlotClip);
@@ -322,7 +321,7 @@ public class TablePrepManager : MonoBehaviour
 
             StartCoroutine(WaitAndCompleteRoutine(2.5f));
         }
-        // Case B: 1 or more instruments are wrong!
+        // Misplaced instruments found.
         else
         {
             PlaySound(wrongSlotClip);
@@ -408,7 +407,7 @@ public class TablePrepManager : MonoBehaviour
         isTablePrepCompleted = true;
         isTablePrepActive = false;
 
-        Debug.Log("[TablePrepManager] All tools verified and perfected on Mayo Table! Step 7 Completed.");
+        Debug.Log("[TablePrepManager] Step 7 completed: all Mayo table instruments verified.");
         EvaluationLogger.Instance.LogCorrect("Mayo table setup confirmed", MatrixCriterion.Technique);
 
         OnTablePrepCompleted?.Invoke();

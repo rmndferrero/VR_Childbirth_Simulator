@@ -20,7 +20,7 @@ public class SimulationRecord
     public int finalScore;
     public List<string> mistakesMade = new List<string>();
 
-    // ── Tiered Mistake Summaries (Cotton Balls & Tool Drops) ──
+    // Tiered drop counters
     public int affectedCottonBallCount;
     public int cottonBallDeduction;
     public int totalToolDropCount;
@@ -28,7 +28,7 @@ public class SimulationRecord
     public int totalDeductions;
     public List<ToolDropSummaryEntry> toolDropBreakdown = new List<ToolDropSummaryEntry>();
 
-    // ── Decision Matrix (parallel evaluation; the fields above are unchanged) ──
+    // Decision Matrix session data
     public string sessionId;
     public string sessionFolder;
     public float matrixScore;
@@ -51,18 +51,7 @@ public enum SimulationPhase
     STEP_8_FINAL_SUMMARY = 8
 }
 
-/// <summary>
-/// Master Game Manager for the VR Childbirth Simulation.
-/// Enforces the 8-Step Clinical Protocol:
-/// Step 1: Talk to Mother / Informed Consent
-/// Step 2: Preliminary Water Wash (0-100%)
-/// Step 3: 7.5% Iodine 9-Ball Technique (Washable light green puddles)
-/// Step 4: Antiseptic Rinse (Pitcher washes puddles 0-100%)
-/// Step 5: 10% Iodine Surgical Paint (Persistent amber coating)
-/// Step 6: Sterile Draping (Strict two-handed grab, 4 zones)
-/// Step 7: Setup Table (Placeholder / Mayo prep)
-/// Step 8: Done / Final Score Calculation & Evaluation Summary UI
-/// </summary>
+// Coordinates the 8-phase pre-delivery simulation state machine, violation logging, and summary handoff.
 public class VRDemoGameManager : MonoBehaviour
 {
     public static VRDemoGameManager Instance { get; private set; }
@@ -89,11 +78,11 @@ public class VRDemoGameManager : MonoBehaviour
     [Header("Step 8 Summary Screen Controller")]
     public SummaryScreenController summaryScreenController;
 
-    [Header("Decision Matrix (parallel score, does not affect currentScore)")]
-    [Tooltip("Inspector-editable Decision Matrix. If empty, built-in placeholder values are used.")]
+    [Header("Decision Matrix")]
+    [Tooltip("Inspector-editable Decision Matrix configuration. Uses defaults if unassigned.")]
     public DecisionMatrixSO decisionMatrix;
 
-    [Tooltip("If true, the Step 8 summary asks 'Save Evaluation / Don't Save' before writing the session folder (JSON, CSV, HTML, screenshots). If false, it is saved automatically. The small SimulationRecord_*.json is always saved.")]
+    [Tooltip("Defers session export until explicitly triggered.")]
     public bool askBeforeSaving = true;
 
     [Header("Scoring Engine")]
@@ -153,6 +142,13 @@ public class VRDemoGameManager : MonoBehaviour
         InitializeSimulation();
     }
 
+    private void OnDestroy()
+    {
+        EvaluationLogger.Instance.Unbind(this);
+        OnSimulationPhaseChanged = null;
+        if (Instance == this) Instance = null;
+    }
+
     public void InitializeSimulation()
     {
         penalizedMistakes.Clear();
@@ -185,7 +181,7 @@ public class VRDemoGameManager : MonoBehaviour
         return 15;
     }
 
-    // Option 9B (Clinical-Severity Tool Drop Tiering): 0 -> 0, 1 -> -5, 2-3 -> -10, >=4 -> -15 cap
+    // Tool drop deduction tiers: 0 -> 0, 1 -> 5, 2-3 -> 10, 4+ -> 15.
     public static int GetToolDropTierPenalty(int droppedCount)
     {
         if (droppedCount <= 0) return 0;
@@ -194,9 +190,7 @@ public class VRDemoGameManager : MonoBehaviour
         return 15;
     }
 
-    /// <summary>
-    /// Tiered Wrong-Antiseptic Penalty: 0 -> 0, 1-3 mistakes -> -5 pts, 4+ mistakes -> -10 pts.
-    /// </summary>
+    // Wrong antiseptic tiers: 0 -> 0, 1-3 -> 5, 4+ -> 10.
     public static int GetWrongAntisepticTierPenalty(int attemptCount)
     {
         if (attemptCount <= 0) return 0;
@@ -242,7 +236,7 @@ public class VRDemoGameManager : MonoBehaviour
         };
     }
 
-    // ── Phase Transitions & Flow ──
+    // Phase transitions
 
     public void SetPhase(SimulationPhase nextPhase)
     {
@@ -351,7 +345,7 @@ public class VRDemoGameManager : MonoBehaviour
         }
     }
 
-    // ── Scoring & Penalty Handling ──
+    // Violation recording and scoring
 
     public void ShowWarning(string warningMessage)
     {
@@ -361,9 +355,6 @@ public class VRDemoGameManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Records a rubric-defined clinical violation with centralized penalty calculation.
-    /// </summary>
     public void RecordViolation(ClinicalViolationType violationType, string customDetails = "", bool showHudWarning = true)
     {
         int penalty = scoringRubric != null ? scoringRubric.GetPenaltyForViolation(violationType) : 5;
@@ -426,7 +417,7 @@ public class VRDemoGameManager : MonoBehaviour
             ? customWarning
             : $"Wrong Antiseptic: Use {expectedLabel} (Mistake #{wrongAntisepticMistakeCount}, -{nextTier} pts tier).";
         ShowWarning(warning);
-        Debug.LogWarning($"[Scoring Engine] Wrong Antiseptic #{wrongAntisepticMistakeCount}: {detail}, tier=-{nextTier} (delta=-{delta}). Score={currentScore}");
+        Debug.Log($"[Scoring Engine] Wrong Antiseptic #{wrongAntisepticMistakeCount}: {detail}, tier=-{nextTier} (delta=-{delta}). Score={currentScore}");
     }
 
     public void RecordMistake(string wrongToolOrAction, int penalty = 5)
@@ -447,10 +438,7 @@ public class VRDemoGameManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Tiered Cotton Ball Penalty (Section 8): counts each unique CottonState instance ID once across reuse and outside-basin drops.
-    /// Tiers: 0 -> 0, 1-2 -> -5, 3-5 -> -10, >5 -> -15 max.
-    /// </summary>
+    // Counts each unique CottonState instance ID once across reuse and outside-basin drops.
     public void RecordCottonBallMistake(
         int cottonInstanceId,
         ClinicalViolationType violationType,
@@ -480,23 +468,19 @@ public class VRDemoGameManager : MonoBehaviour
         Debug.Log($"[Scoring Engine] Cotton Mistake ({violationType}) id={cottonInstanceId}, uniqueCount={affectedCottonIds.Count}, tier=-{nextTier} (delta=-{delta}). Score={currentScore}");
     }
 
-    /// <summary>
-    /// Deducts points when a tool or cotton ball is dropped on the floor or unsterile surface.
-    /// </summary>
     public void RecordDropPenalty(string itemID, string customWarning = "")
     {
         RecordDropPenalty(itemID, customWarning, ClinicalViolationType.Floor_Drop_Instrument);
     }
 
-    /// <summary>
-    /// Tiered Tool Drop Penalty (Section 9 - Option 9B) with automatic cotton-item routing if a legacy caller passes cotton IDs.
-    /// </summary>
+    // Routes cotton IDs to RecordCottonBallMistake and records sterile instrument drops otherwise.
     public void RecordDropPenalty(string itemID, string customWarning, ClinicalViolationType matrixViolation)
     {
         if (!string.IsNullOrEmpty(itemID) && itemID.ToLowerInvariant().Contains("cotton"))
         {
+            // Mask sign bit rather than Mathf.Abs to avoid OverflowException when GetHashCode() == int.MinValue.
             RecordCottonBallMistake(
-                Mathf.Abs((itemID + "_" + affectedCottonIds.Count).GetHashCode()),
+                (itemID + "_" + affectedCottonIds.Count).GetHashCode() & 0x7FFFFFFF,
                 matrixViolation,
                 "Cotton ball dropped outside waste basin",
                 customWarning,

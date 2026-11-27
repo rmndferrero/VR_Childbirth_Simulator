@@ -11,27 +11,19 @@ public class DrapeSlot
 {
     public string slotName = "Drape Zone";
     public Transform targetPoint;
-    public GameObject ghostIndicatorObject;       // Mesh ghost hover indicator
-    public GameObject placeholderGreenDrape;      // Placed green visual drape mesh (stays permanently)
-    public GameObject final3DModelPrefabOrObject; // Swappable slot for future 3D drape models
+    public GameObject ghostIndicatorObject;
+    public GameObject placeholderGreenDrape;
+    public GameObject final3DModelPrefabOrObject;
     [HideInInspector] public bool isDraped = false;
     [HideInInspector] public Coroutine mistakeFlashCo = null;
 }
 
-/// <summary>
-/// Controls the sterile draping sequence on the mother and Mayo Stand:
-/// 1. Under Buttocks -> 2. Abdominal -> 3/4. Left or Right Leg (either order) -> 5. Mayo Stand.
-/// Features:
-/// - Uniform blue holographic guides across unplaced zones.
-/// - Permanent placed 3D drapes (Adjusted_Drapes) on correct placement.
-/// - Flashes glowing RED if placed on an out-of-order zone.
-/// - Spawns fresh linen on Table 1 after every step from master cached template.
-/// </summary>
+// Enforces Step 6 sterile draping order: under buttocks, abdomen, both legs (either order), then Mayo stand.
 public class MotherDrapingManager : MonoBehaviour
 {
     public static MotherDrapingManager Instance { get; private set; }
 
-    [Header("Draping Slots (4-Step Sequence)")]
+    [Header("Draping Slots")]
     public List<DrapeSlot> drapeSlots = new List<DrapeSlot>();
 
     [Header("Visual Materials")]
@@ -65,14 +57,26 @@ public class MotherDrapingManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance == null) Instance = this;
-        else Destroy(gameObject);
+        if (Instance == null)
+        {
+            Instance = this;
+        }
+        else if (Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
 
         if (audioSource == null) audioSource = GetComponent<AudioSource>();
 
         LoadAssetsIfNull();
         ResolveAdjustedDrapeModelsIfNeeded();
         CacheInitialLinenTransform();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void LoadAssetsIfNull()
@@ -354,9 +358,6 @@ public class MotherDrapingManager : MonoBehaviour
         return "Complete";
     }
 
-    /// <summary>
-    /// Returns the number of currently completed / draped zones (0 to 4).
-    /// </summary>
     public int GetDrapedCount()
     {
         int count = 0;
@@ -367,10 +368,7 @@ public class MotherDrapingManager : MonoBehaviour
         return count;
     }
 
-    /// <summary>
-    /// Attempts to place a drape into a specific slot when linen is brought/dropped in the zone.
-    /// Flashes RED and rejects if out of sequence; leaves green drape and advances if correct.
-    /// </summary>
+    // Validates two-handed grip and draping sequence before placing the sterile drape.
     public bool TryPlaceDrape(int slotIndex, GameObject linenObj)
     {
         if (!isDrapingActive || isDrapingComplete) return false;
@@ -428,7 +426,7 @@ public class MotherDrapingManager : MonoBehaviour
             targetSlot.ghostIndicatorObject.SetActive(false);
         }
 
-        // Show permanent placed drape (preferring Adjusted_Drapes over white cube placeholder)
+        // Show placed drape mesh.
         SetSlotPlacedVisual(targetSlot, true);
 
         // Unlock Mayo Table if this was the Mayo Stand Drape
@@ -492,16 +490,12 @@ public class MotherDrapingManager : MonoBehaviour
         }
         else
         {
-            // All draping zones (Mother + Mayo Stand) completed!
             CompleteAllDraping();
         }
 
         return true;
     }
 
-    /// <summary>
-    /// Called when MayoStandDrapeSocket successfully snaps the sterile drape onto the Mayo Stand.
-    /// </summary>
     public void CompleteMayoDraping()
     {
         CompleteAllDraping();
@@ -520,7 +514,7 @@ public class MotherDrapingManager : MonoBehaviour
         {
             TablePrepManager.Instance.isMayoDraped = true;
         }
-        Debug.Log("[MotherDrapingManager] All Drapes (Patient + Mayo Stand) placed successfully! Delivery field & Mayo table sterile & complete.");
+        Debug.Log("[MotherDrapingManager] All drapes placed (patient and Mayo stand).");
         OnAllDrapesCompleted?.Invoke();
     }
 
@@ -623,8 +617,13 @@ public class MotherDrapingManager : MonoBehaviour
             var rb = nextLinen.GetComponent<Rigidbody>();
             if (rb != null)
             {
+                // Zero dynamic velocity prior to enabling kinematic mode (Unity 6 disallows velocity writes on kinematic bodies).
+                if (!rb.isKinematic)
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
                 rb.isKinematic = true;
-                rb.linearVelocity = Vector3.zero;
             }
         }
 

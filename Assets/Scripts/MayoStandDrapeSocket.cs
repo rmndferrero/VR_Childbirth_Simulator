@@ -6,13 +6,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-/// <summary>
-/// Manages the Mayo Stand Sterile Draping Socket (Step 6B).
-/// Provides a holographic blue preview of the drape over the Mayo Stand.
-/// Enforces strict two-handed unfolding technique before snapping.
-/// Upon correct placement, reveals MayoStand_Drape, marks the Mayo table as sterile,
-/// and unlocks Step 7 (Instrument Setup).
-/// </summary>
+// Handles the fifth drape target on the Mayo stand, requiring a two-handed hold before unlocking Step 7.
 public class MayoStandDrapeSocket : MonoBehaviour
 {
     public static MayoStandDrapeSocket Instance { get; private set; }
@@ -59,6 +53,11 @@ public class MayoStandDrapeSocket : MonoBehaviour
     private void Start()
     {
         InitializeObjects();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void LoadAssetsIfNull()
@@ -125,7 +124,8 @@ public class MayoStandDrapeSocket : MonoBehaviour
                 ?? other.GetComponentInParent<ToolItem>()
                 ?? other.GetComponentInChildren<ToolItem>();
 
-        if (tool != null && !tool.toolID.ToLower().Contains("linen"))
+        string toolId = tool != null ? (tool.toolID ?? string.Empty) : string.Empty;
+        if (tool != null && toolId.IndexOf("linen", System.StringComparison.OrdinalIgnoreCase) < 0)
         {
             if (VRHeadsetVisualFeedback.Instance != null)
             {
@@ -271,7 +271,7 @@ public class MayoStandDrapeSocket : MonoBehaviour
             Destroy(linenObj);
         }
 
-        // 6. Notify TablePrepManager: Mayo Stand is draped and sterile!
+        // Mark Mayo stand sterile and advance to Step 7.
         if (TablePrepManager.Instance != null)
         {
             TablePrepManager.Instance.isMayoDraped = true;
@@ -282,9 +282,8 @@ public class MayoStandDrapeSocket : MonoBehaviour
             VRDemoGameManager.Instance.ShowWarning("Mayo Stand Draped & Sterile! Field prepared for instrument setup.");
         }
 
-        Debug.Log("[MayoStandDrapeSocket] Mayo Stand successfully draped with sterile linen! Revealing MayoStand_Drape and unlocking Step 7.");
+        Debug.Log("[MayoStandDrapeSocket] Mayo stand draped; unlocking Step 7.");
 
-        // 7. Complete Step 6 in MotherDrapingManager and advance to Step 7
         if (MotherDrapingManager.Instance != null)
         {
             MotherDrapingManager.Instance.CompleteMayoDraping();

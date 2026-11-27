@@ -12,11 +12,7 @@ public enum HolographicButtonType
     ButtonA
 }
 
-/// <summary>
-/// Renders 3D Holographic VR Controller instruction rigs, orthogonal leader lines,
-/// pulsing button highlights, target object contour outline, and holographic targeting rings.
-/// Preserves all Hierarchy/Inspector UI styling and scene placements without hardcoded overwrites.
-/// </summary>
+// Renders 3D controller prompts, leader lines, target outlines, and rings for TutorialScene.
 [ExecuteAlways]
 public class HolographicTutorialGuide : MonoBehaviour
 {
@@ -870,7 +866,7 @@ public class HolographicTutorialGuide : MonoBehaviour
 
     private void LateUpdate()
     {
-        // ─── EDIT MODE ───
+        // Edit mode preview
         if (!Application.isPlaying)
         {
             CacheBaseLocalPositions();
@@ -897,7 +893,7 @@ public class HolographicTutorialGuide : MonoBehaviour
             return;
         }
 
-        // ─── PLAY MODE ───
+        // Play mode update
         if (masterAlpha <= 0.001f) return;
         if (mainCam == null) mainCam = Camera.main;
 

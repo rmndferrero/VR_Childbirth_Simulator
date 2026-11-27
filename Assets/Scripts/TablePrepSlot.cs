@@ -1,11 +1,6 @@
 ﻿using UnityEngine;
 
-/// <summary>
-/// Represents one of the tool placement slots on Table 2 (Mayo stand).
-/// Displays a uniform small blue translucent circular plate ghost (NO tool-specific hints).
-/// Snaps and locks correct tools; rejects wrong tools.
-/// Includes full manual position & rotation setup (Scene gizmos, Euler offsets, and 1-click Transform capture).
-/// </summary>
+// Single instrument placement slot on the draped Mayo stand (Table 2).
 public class TablePrepSlot : MonoBehaviour
 {
     [Header("Slot Identification")]
@@ -493,7 +488,7 @@ public class TablePrepSlot : MonoBehaviour
     {
         if (tool == null) return;
 
-        Debug.LogWarning($"[TablePrepSlot] Slot {slotNumber} rejected incorrect tool: {tool.toolID}. Expected: {assignedToolID}");
+        Debug.Log($"[TablePrepSlot] Slot {slotNumber} rejected placement of '{tool.toolID}' (undraped or invalid).");
         tool.HandleWrongPlacement(null, 1.0f);
     }
 

@@ -4,15 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// Attached to each of the 3 top target drop slots on the Phrase Board.
-/// Features:
-/// - Category validation (Greeting, PatientIdentification, ProcedureExplanation).
-/// - Clean snapping of chips into slot with zero local Z-depth.
-/// - Tap to eject chip back to its home bank.
-/// - Drop detection for drag-to-slot and drag-to-swap.
-/// - Sleek UbiSim dark-slate styling and cyan highlight when occupied.
-/// </summary>
+// Drop slot for one phrase category on the Step 1 briefing board.
 public class PhraseDropSlot : MonoBehaviour, IDropHandler, IPointerClickHandler
 {
     [Header("Slot Configuration")]
@@ -27,11 +19,11 @@ public class PhraseDropSlot : MonoBehaviour, IDropHandler, IPointerClickHandler
     public Image slotBackground;
     public Outline slotOutline;
 
-    [Header("UbiSim Medical Colors")]
-    public Color normalBgColor = new Color(0.08f, 0.12f, 0.18f, 0.85f);     // #141F2E Dark Slate
-    public Color normalBorderColor = new Color(0.20f, 0.30f, 0.45f, 0.70f);  // #334D73 Subtle Slate
-    public Color occupiedBorderColor = new Color(0.22f, 0.74f, 0.97f, 0.95f);// #38BDF8 Glowing Cyan
-    public Color rejectColor = new Color(0.95f, 0.25f, 0.25f, 0.95f);        // #EF4444 Rejection Red
+    [Header("Slot Colors")]
+    public Color normalBgColor = new Color(0.08f, 0.12f, 0.18f, 0.85f);
+    public Color normalBorderColor = new Color(0.20f, 0.30f, 0.45f, 0.70f);
+    public Color occupiedBorderColor = new Color(0.22f, 0.74f, 0.97f, 0.95f);
+    public Color rejectColor = new Color(0.95f, 0.25f, 0.25f, 0.95f);
 
     [HideInInspector] public DraggablePhraseChip currentSlottedChip = null;
 
@@ -47,6 +39,8 @@ public class PhraseDropSlot : MonoBehaviour, IDropHandler, IPointerClickHandler
 
     public void OnDrop(PointerEventData eventData)
     {
+        if (PhraseDecisionMatrix.Instance != null && PhraseDecisionMatrix.Instance.IsEvaluationLocked) return;
+
         GameObject droppedObj = eventData.pointerDrag;
         if (droppedObj == null) return;
 
@@ -56,7 +50,7 @@ public class PhraseDropSlot : MonoBehaviour, IDropHandler, IPointerClickHandler
         // 1. Category Validation: Ensure chip matches slot category
         if (chip.tokenData.category != targetCategory)
         {
-            Debug.LogWarning($"[PhraseDropSlot] Category mismatch: Slot '{slotTitle}' requires {targetCategory}, but chip was {chip.tokenData.category}.");
+            Debug.Log($"[PhraseDropSlot] Category mismatch: Slot '{slotTitle}' requires {targetCategory}, chip was {chip.tokenData.category}.");
             FlashRejection();
             chip.NotifyDroppedSuccessfully();
             chip.ReturnToPool();
@@ -101,6 +95,8 @@ public class PhraseDropSlot : MonoBehaviour, IDropHandler, IPointerClickHandler
 
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (PhraseDecisionMatrix.Instance != null && PhraseDecisionMatrix.Instance.IsEvaluationLocked) return;
+
         if (currentSlottedChip != null)
         {
             currentSlottedChip.ReturnToPool();

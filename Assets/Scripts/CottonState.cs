@@ -174,7 +174,7 @@ public class CottonState : MonoBehaviour
             }
             isSoaked = true;
             antisepticType = type;
-            Debug.Log($"[CottonState] Cotton is now soaked in {type}!");
+            Debug.Log($"[CottonState] Cotton soaked in {type}.");
         }
     }
 }

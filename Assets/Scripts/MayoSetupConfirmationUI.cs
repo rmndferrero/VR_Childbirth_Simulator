@@ -3,17 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// WorldSpace floating UI mounted directly above the Mayo Table (Table 2).
-/// Features:
-/// - "MAYO STAND INSTRUMENT SETUP" header with UbiSim VR medical aesthetic.
-/// - Live count of instruments arranged onto the tray.
-/// - "Confirm Tool Setup" button.
-/// - Clear feedback banner:
-///   - Incomplete: "Please place all instruments on the table before confirming."
-///   - One or more wrong: "Setup Incorrect: One or more instruments are misplaced! Resetting misplaced tools..."
-///   - Perfect: "Perfect! All instruments arranged in correct surgical order."
-/// </summary>
+// Floating confirmation panel above the Mayo stand displaying slot progress and layout verification feedback.
 public class MayoSetupConfirmationUI : MonoBehaviour
 {
     public static MayoSetupConfirmationUI Instance { get; private set; }
@@ -40,11 +30,21 @@ public class MayoSetupConfirmationUI : MonoBehaviour
     private void Awake()
     {
         if (Instance == null) Instance = this;
+        else if (Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         if (confirmButton != null)
         {
             confirmButton.onClick.RemoveAllListeners();
             confirmButton.onClick.AddListener(OnConfirmClicked);
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void Start()

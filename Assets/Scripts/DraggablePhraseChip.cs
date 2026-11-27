@@ -4,15 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// Attached to each phrase choice pill UI GameObject in the 3-Column Phrase Board.
-/// Features:
-/// - Clean "Choice 1", "Choice 2", "Choice 3" high-contrast bold white labels (no tiny text).
-/// - VR raycast hover detection (IPointerEnter / IPointerExit) for additive live preview in speech card.
-/// - 1-click tap selection into its column's top slot / tap slotted chip to eject back to bank.
-/// - Drag-to-slot and drag-to-swap between choices in the column, safe under XR World-Space canvases and interrupted drags.
-/// - Strict 2D planar locking (Z = 0, Rotation = 0, Scale = 1) in LateUpdate to eliminate VR mid-air float.
-/// </summary>
+// Individual phrase choice chip on the Step 1 board supporting hover preview, tap, and drag-and-drop.
 [RequireComponent(typeof(RectTransform))]
 public class DraggablePhraseChip : MonoBehaviour,
     IBeginDragHandler, IDragHandler, IEndDragHandler,
@@ -33,13 +25,13 @@ public class DraggablePhraseChip : MonoBehaviour,
     public Image chipBackgroundImage;
     public Outline chipOutline;
 
-    [Header("UbiSim VR Medical Colors")]
-    public Color normalBgColor = new Color(0.10f, 0.16f, 0.24f, 0.95f);     // #1A2638 Dark Slate
-    public Color normalBorderColor = new Color(0.20f, 0.32f, 0.48f, 0.85f);  // #33527A Subtle Slate Border
-    public Color hoverBgColor = new Color(0.04f, 0.30f, 0.48f, 0.98f);       // #0B4D7B Hovered Cyan Slate
-    public Color hoverBorderColor = new Color(0.22f, 0.74f, 0.97f, 1.0f);    // #38BDF8 Glowing Cyan
-    public Color slottedBgColor = new Color(0.02f, 0.40f, 0.62f, 0.98f);     // #0369A1 Active Medical Cyan
-    public Color slottedBorderColor = new Color(0.50f, 0.88f, 1.0f, 1.0f);   // #80E0FF Bright Cyan
+    [Header("Chip Colors")]
+    public Color normalBgColor = new Color(0.10f, 0.16f, 0.24f, 0.95f);
+    public Color normalBorderColor = new Color(0.20f, 0.32f, 0.48f, 0.85f);
+    public Color hoverBgColor = new Color(0.04f, 0.30f, 0.48f, 0.98f);
+    public Color hoverBorderColor = new Color(0.22f, 0.74f, 0.97f, 1.0f);
+    public Color slottedBgColor = new Color(0.02f, 0.40f, 0.62f, 0.98f);
+    public Color slottedBorderColor = new Color(0.50f, 0.88f, 1.0f, 1.0f);
 
     [HideInInspector] public bool isSelected = false;
     [HideInInspector] public PhraseDropSlot currentSlot = null;
@@ -232,9 +224,7 @@ public class DraggablePhraseChip : MonoBehaviour,
         EnforcePlanarTransform();
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // VR RAYCAST HOVER PREVIEW
-    // ══════════════════════════════════════════════════════════════════
+    // Hover preview
 
     public void OnPointerEnter(PointerEventData eventData)
     {
@@ -260,9 +250,7 @@ public class DraggablePhraseChip : MonoBehaviour,
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // DRAG AND DROP
-    // ══════════════════════════════════════════════════════════════════
+    // Drag and drop
 
     public void NotifyDroppedSuccessfully()
     {
@@ -272,6 +260,8 @@ public class DraggablePhraseChip : MonoBehaviour,
     public void OnBeginDrag(PointerEventData eventData)
     {
         if (tokenData == null) return;
+        // Block starting a new drag after dialogue evaluation has locked the tray.
+        if (PhraseDecisionMatrix.Instance != null && PhraseDecisionMatrix.Instance.IsEvaluationLocked) return;
 
         if (activeDraggedChip != null && activeDraggedChip != this)
         {
@@ -445,9 +435,15 @@ public class DraggablePhraseChip : MonoBehaviour,
 
         if (restoreParent == null) return;
 
-        transform.SetParent(restoreParent, false);
-        int maxIdx = Mathf.Max(0, restoreParent.childCount - 1);
-        transform.SetSiblingIndex(Mathf.Clamp(startSiblingIndex, 0, maxIdx));
+        // Unity forbids SetParent while either the current parent or target parent is deactivating.
+        bool canReparent = restoreParent.gameObject.activeInHierarchy
+            && (transform.parent == null || transform.parent.gameObject.activeInHierarchy);
+        if (canReparent)
+        {
+            transform.SetParent(restoreParent, false);
+            int maxIdx = Mathf.Max(0, restoreParent.childCount - 1);
+            transform.SetSiblingIndex(Mathf.Clamp(startSiblingIndex, 0, maxIdx));
+        }
         rectTransform.localPosition = new Vector3(startDragLocalPosition.x, startDragLocalPosition.y, 0f);
         rectTransform.localRotation = Quaternion.identity;
         rectTransform.localScale = Vector3.one;

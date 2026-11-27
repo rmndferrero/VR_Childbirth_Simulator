@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class CottonJarZone : MonoBehaviour
@@ -10,6 +11,21 @@ public class CottonJarZone : MonoBehaviour
     public Material soakedMaterial;
 
     private float lastHandlingForcepsEntryTime = -99f;
+    // Track overlapping child collider count per forceps so multi-prong exit does not clear jar presence prematurely.
+    private readonly Dictionary<ForcepsController, int> overlapCounts = new Dictionary<ForcepsController, int>();
+
+    private void OnDisable()
+    {
+        foreach (var forceps in overlapCounts.Keys)
+        {
+            if (forceps != null && forceps.activeJarZone == this)
+            {
+                forceps.activeJarZone = null;
+                forceps.isInJarZone = false;
+            }
+        }
+        overlapCounts.Clear();
+    }
 
     /// <summary>
     /// Validates whether cotton may be extracted from this jar in the active MainScene phase.
@@ -81,17 +97,18 @@ public class CottonJarZone : MonoBehaviour
         {
             if (forceps.role == ForcepsRole.Pickup)
             {
+                overlapCounts.TryGetValue(forceps, out int count);
+                overlapCounts[forceps] = count + 1;
                 forceps.activeJarZone = this;
                 forceps.isInJarZone = true;
             }
             else
             {
-                Debug.LogWarning("[CottonJarZone] Only Pickup Forceps may extract cotton from antiseptic jars!");
-
                 // Decision Matrix only: the Handling forceps contaminates the stock jar.
                 if (Time.time - lastHandlingForcepsEntryTime > 1.5f)
                 {
                     lastHandlingForcepsEntryTime = Time.time;
+                    Debug.Log("[CottonJarZone] Handling forceps entered antiseptic jar (Pickup Forceps required).");
                     EvaluationLogger.Instance.LogMatrixOnlyViolation(ClinicalViolationType.Forceps_Transfer_Error,
                         "Handling forceps entered the cotton jar", antisepticType.ToString());
                 }
@@ -102,8 +119,19 @@ public class CottonJarZone : MonoBehaviour
     private void OnTriggerExit(Collider other)
     {
         ForcepsController forceps = other.GetComponentInParent<ForcepsController>();
-        if (forceps != null)
+        if (forceps != null && forceps.role == ForcepsRole.Pickup)
         {
+            if (overlapCounts.TryGetValue(forceps, out int count))
+            {
+                count--;
+                if (count > 0)
+                {
+                    overlapCounts[forceps] = count;
+                    return;
+                }
+                overlapCounts.Remove(forceps);
+            }
+
             if (forceps.activeJarZone == this)
             {
                 forceps.activeJarZone = null;

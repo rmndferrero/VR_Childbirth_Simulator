@@ -5,17 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// Master controller for the 3-Column Parallel Phrase Board.
-/// Features:
-/// - 3 parallel columns (Greeting, Patient ID, Procedure) with top drop slots and choice banks below.
-/// - Clean "Choice 1", "Choice 2", "Choice 3" pills with zero font-shrinking or VR clutter.
-/// - Additive Live Preview: Hovering over any choice temporarily adds its spoken text onto the slotted statement.
-/// - 1-click tap-to-slot and tap-to-eject, plus drag-to-slot and drag-to-swap.
-/// - Strict 2D planar locking (Z = 0) with zero 3D mid-air floating glitches.
-/// - Sequential Confirmation Flow: Built Dialogue focus -> Color Feedback -> Progression to Step 2.
-/// - Multi-Criteria Weighted Sum Model (WSM) scoring aligned with OSCE clinical rubrics.
-/// </summary>
+// Controls the Step 1 three-slot consent phrase board and computes the WSM communication score.
 public class PhraseDecisionMatrix : MonoBehaviour
 {
     public static PhraseDecisionMatrix Instance { get; private set; }
@@ -63,11 +53,11 @@ public class PhraseDecisionMatrix : MonoBehaviour
     [HideInInspector] public Image evaluationGaugeFill;
     [HideInInspector] public TMP_Text scorePercentText;
 
-    [Header("UbiSim Medical Colors")]
-    public Color greenColor = new Color(0.20f, 0.83f, 0.60f, 1f);  // #34D399 Vibrant Emerald
-    public Color orangeColor = new Color(0.96f, 0.62f, 0.04f, 1f); // #F59E0B Warning Amber
-    public Color redColor = new Color(0.94f, 0.27f, 0.27f, 1f);    // #EF4444 Failure Red
-    public Color neutralFocusColor = new Color(0.22f, 0.74f, 0.97f, 0.9f); // #38BDF8 Cyan Focus
+    [Header("Feedback Colors")]
+    public Color greenColor = new Color(0.20f, 0.83f, 0.60f, 1f);
+    public Color orangeColor = new Color(0.96f, 0.62f, 0.04f, 1f);
+    public Color redColor = new Color(0.94f, 0.27f, 0.27f, 1f);
+    public Color neutralFocusColor = new Color(0.22f, 0.74f, 0.97f, 0.9f);
 
     [Header("Audio Feedback")]
     public AudioSource audioSource;
@@ -76,6 +66,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
     public AudioClip warningClip;
 
     private bool isEvaluationLocked = false;
+    public bool IsEvaluationLocked => isEvaluationLocked;
 
     private void Awake()
     {
@@ -94,18 +85,47 @@ public class PhraseDecisionMatrix : MonoBehaviour
     private void Start()
     {
         WireSlotEvents();
-        PopulatePoolFromScenario();
+        if (spawnedChips == null || spawnedChips.Count == 0)
+        {
+            PopulatePoolFromScenario();
+        }
         UpdateLivePreview();
     }
 
     private void OnEnable()
     {
+        isEvaluationLocked = false;
         WireSlotEvents();
         if (spawnedChips == null || spawnedChips.Count == 0)
         {
             PopulatePoolFromScenario();
         }
         UpdateLivePreview();
+    }
+
+    private void OnDestroy()
+    {
+        UnwireSlotEvents();
+        if (Instance == this) Instance = null;
+    }
+
+    private void UnwireSlotEvents()
+    {
+        if (introSlot != null)
+        {
+            introSlot.OnChipSlotted -= HandleChipSlotted;
+            introSlot.OnChipRemoved -= HandleChipRemoved;
+        }
+        if (identSlot != null)
+        {
+            identSlot.OnChipSlotted -= HandleChipSlotted;
+            identSlot.OnChipRemoved -= HandleChipRemoved;
+        }
+        if (explainSlot != null)
+        {
+            explainSlot.OnChipSlotted -= HandleChipSlotted;
+            explainSlot.OnChipRemoved -= HandleChipRemoved;
+        }
     }
 
     private void WireSlotEvents()
@@ -220,9 +240,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // VR RAYCAST HOVER PREVIEW
-    // ══════════════════════════════════════════════════════════════════
+    // Hover preview
 
     public void SetHoveredChip(DraggablePhraseChip chip)
     {
@@ -241,9 +259,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // TAP & DRAG SELECTION / SWAP
-    // ══════════════════════════════════════════════════════════════════
+    // Chip selection and swapping
 
     public void HandlePillClicked(DraggablePhraseChip chip)
     {
@@ -334,9 +350,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // LIVE FORMULATED STATEMENT (ADDITIVE PREVIEW)
-    // ══════════════════════════════════════════════════════════════════
+    // Live statement preview
 
     public void UpdateLivePreview()
     {
@@ -410,9 +424,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // SEQUENTIAL CONFIRMATION & EVALUATION
-    // ══════════════════════════════════════════════════════════════════
+    // Weighted sum evaluation and step progression
 
     public void OnConfirmButtonClicked()
     {
@@ -429,15 +441,13 @@ public class PhraseDecisionMatrix : MonoBehaviour
         float wIdent = scenarioData != null ? scenarioData.weightIdentification : 0.35f;
         float wExplain = scenarioData != null ? scenarioData.weightExplanation : 0.40f;
 
-        // 1. Raw WSM Dot Product Utility (1.0 to 5.0 scale)
+        // Weighted utility on 1.0-5.0 scale, normalized linearly to 0-100.
         float rawUtility = (introToken.RawScore * wIntro) +
                            (identToken.RawScore * wIdent) +
                            (explainToken.RawScore * wExplain);
-
-        // 2. Linear Min-Max Normalization to 0% - 100%
         float normalizedScore = Mathf.Clamp(((rawUtility - 1.0f) / 4.0f) * 100f, 0f, 100f);
 
-        // 3. Independent dimension scores for debriefing
+        // Separate sub-criterion scores for the Page 2 communication profile.
         float pRaw = (introToken.professionalism * wIntro) + (identToken.professionalism * wIdent) + (explainToken.professionalism * wExplain);
         float eRaw = (introToken.empathy * wIntro) + (identToken.empathy * wIdent) + (explainToken.empathy * wExplain);
         float cRaw = (introToken.clarity * wIntro) + (identToken.clarity * wIdent) + (explainToken.clarity * wExplain);
@@ -446,7 +456,6 @@ public class PhraseDecisionMatrix : MonoBehaviour
         float ePercent = Mathf.Clamp(((eRaw - 1.0f) / 4.0f) * 100f, 0f, 100f);
         float cPercent = Mathf.Clamp(((cRaw - 1.0f) / 4.0f) * 100f, 0f, 100f);
 
-        // 4. Evaluate against Thresholds & Cache Debrief Profile for Step 8 Summary Screen
         float greenThreshold = scenarioData != null ? scenarioData.greenThreshold : 80f;
         float orangeThreshold = scenarioData != null ? scenarioData.orangeThreshold : 50f;
         var rubric = VRDemoGameManager.Instance != null ? VRDemoGameManager.Instance.scoringRubric : null;
@@ -469,7 +478,6 @@ public class PhraseDecisionMatrix : MonoBehaviour
             VRDemoGameManager.Instance.communicationDebrief = debriefData;
         }
 
-        // 5. Trigger Sequential Non-Blocking Outcome Flow
         StartCoroutine(ProcessEvaluationOutcome(normalizedScore, greenThreshold, orangeThreshold));
     }
 
@@ -478,9 +486,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
         isEvaluationLocked = true;
         if (confirmButton != null) confirmButton.interactable = false;
 
-        // ════════════════════════════════════════════════════════════════
-        // STAGE 1: SHOW THE BUILT DIALOGUE FIRST (Neutral Focus)
-        // ════════════════════════════════════════════════════════════════
+        // Highlight the assembled statement briefly before showing the color outcome.
         if (liveStatementCardOutline != null)
         {
             liveStatementCardOutline.effectColor = neutralFocusColor;
@@ -490,13 +496,9 @@ public class PhraseDecisionMatrix : MonoBehaviour
             feedbackBannerText.text = "<color=#94A3B8><i>Speaking to mother...</i></color>";
         }
 
-        // Pause so student reads their completed statement
         yield return new WaitForSeconds(1.0f);
 
-        // ════════════════════════════════════════════════════════════════
-        // STAGE 2: COLOR-ONLY OUTCOME ON CARD (Green / Orange / Red)
-        // Percentages and detailed debrief stay hidden until the Step 8 Summary.
-        // ════════════════════════════════════════════════════════════════
+        // Color-only outcome on the card; detailed debrief stays hidden until Step 8.
         if (feedbackBannerText != null)
         {
             feedbackBannerText.text = string.Empty;
@@ -508,7 +510,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
             if (liveStatementCardBg != null) liveStatementCardBg.color = new Color(0.04f, 0.20f, 0.13f, 0.95f);
 
             PlaySound(optimalSuccessClip);
-            Debug.Log($"[Decision Matrix] Green Tier ({score}%): Dialogue accepted. Proceeding to Step 2.");
+            Debug.Log($"[PhraseDecisionMatrix] Optimal tier ({score:F1}%), advancing to Step 2.");
         }
         else if (score >= orangeThreshold)
         {
@@ -541,9 +543,7 @@ public class PhraseDecisionMatrix : MonoBehaviour
             }
         }
 
-        // ════════════════════════════════════════════════════════════════
-        // STAGE 3: NON-BLOCKING PROGRESSION TO STEP 2 (All Tiers)
-        // ════════════════════════════════════════════════════════════════
+        // Advance to Step 2 for all tiers; suboptimal/inadequate choices are reviewed in the summary.
         yield return new WaitForSeconds(2.0f);
 
         if (PerinealCareManager.Instance != null)

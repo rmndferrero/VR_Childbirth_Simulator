@@ -1,25 +1,17 @@
 using UnityEngine;
 using System.Collections.Generic;
 
-/// <summary>
-/// Manages the 9-ball perineal scrub/paint technique using a Clean-to-Dirty stage sequence:
-/// Stage 0: Right Labia Majora (fixed 1st)
-/// Stage 1: Mons Pubis (fixed 2nd, bidirectional with true endpoint-to-endpoint drag validation)
-/// Stage 2: Left Labia Majora OR Right Labia Minora (paired, both required)
-/// Stage 3: Right Inner Thigh OR Left Inner Thigh (paired, both required)
-/// Stage 4: Left Buttock OR Right Buttock (paired, both required)
-/// Stage 5: Anus (fixed final, tap-only)
-/// </summary>
+// Tracks the 9-ball perineal scrub and paint strokes across six clean-to-dirty stages.
 public class StrokeTrackingManager : MonoBehaviour
 {
     public static StrokeTrackingManager Instance { get; private set; }
 
     [Header("Sequence Configuration")]
-    [Tooltip("All 9 zone definitions listed in clinical order.")]
+    [Tooltip("Nine stroke zone definitions in clinical order.")]
     public List<StrokeZoneDefinition> allZonesInOrder = new List<StrokeZoneDefinition>();
 
-    [Header("Rule-Based Knowledge Base")]
-    [Tooltip("Optional ScriptableObject rule configuration. Uses thesis Clean-to-Dirty defaults if unassigned.")]
+    [Header("Rule Set")]
+    [Tooltip("Optional ScriptableObject rule configuration. Uses default rules if unassigned.")]
     public PerinealCareRuleSetSO ruleSet;
 
     [Header("Scene Stroke Sliders")]
@@ -69,6 +61,7 @@ public class StrokeTrackingManager : MonoBehaviour
     private CottonState activeSwipeCotton = null;
     private CottonState lastCompletedCotton = null;
     private float lastWrongAntisepticWarningTime = -99f;
+    private readonly List<CottonState> activeCottonsBuffer = new List<CottonState>(16);
 
     public event System.Action<int, StrokeZoneDefinition> OnStrokeAdvanced;
     public event System.Action<string, bool> OnStrokeValidated;
@@ -93,6 +86,11 @@ public class StrokeTrackingManager : MonoBehaviour
         if (Instance == null) Instance = this;
         EnsureRuleEngine();
         CacheSliderTracks();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void Start()
@@ -285,6 +283,17 @@ public class StrokeTrackingManager : MonoBehaviour
 
     private void Update()
     {
+        // Only evaluate perineal stroke collisions during active antiseptic scrub/paint phases (unrestricted when PerinealCareManager is absent in standalone tests).
+        if (PerinealCareManager.Instance != null)
+        {
+            PerinealCareState state = PerinealCareManager.Instance.currentState;
+            if (state != PerinealCareState.STATE_3_IODINE_7_5_SCRUB &&
+                state != PerinealCareState.STATE_5_IODINE_10_PAINT)
+            {
+                return;
+            }
+        }
+
         // Abandonment check: if a stroke was started (> 1% progress) but player stopped touching for > strokeAbandonmentTimeout (1.0s), reset to 0%
         if (currentStrokeProgress > 0.01f && completedIndices.Count < 9 && activeAttemptZoneIndex >= 0)
         {
@@ -295,11 +304,19 @@ public class StrokeTrackingManager : MonoBehaviour
             }
         }
 
-        // Zero-allocation check: only check active cottons that are currently held
+        // Snapshot active cottons into a reusable buffer so disposal/destruction inside ProcessCottonTouch
+        // cannot mutate CottonState.activeCottons during HashSet enumeration.
         if (CottonState.activeCottons == null || CottonState.activeCottons.Count == 0) return;
 
-        foreach (var cotton in CottonState.activeCottons)
+        activeCottonsBuffer.Clear();
+        foreach (var activeCotton in CottonState.activeCottons)
         {
+            activeCottonsBuffer.Add(activeCotton);
+        }
+
+        for (int i = 0; i < activeCottonsBuffer.Count; i++)
+        {
+            var cotton = activeCottonsBuffer[i];
             if (cotton == null || !cotton.gameObject.activeInHierarchy) continue;
 
             if (cotton.currentHolder != null)
@@ -411,12 +428,7 @@ public class StrokeTrackingManager : MonoBehaviour
         return (p - closestPt).sqrMagnitude;
     }
 
-    /// <summary>
-    /// Evaluates a cotton ball contact against the formal PerinealRuleEngine production rules.
-    /// - Enforces single-use cotton, forceps advisory, Clean-to-Dirty paired stage precedence,
-    ///   endpoint-to-endpoint continuous drag validation for bidirectional Mons Pubis,
-    ///   strict anterior-to-posterior direction on unidirectional zones, and tap completion for Anus.
-    /// </summary>
+    // Builds a PerinealFactContext snapshot and runs PerinealRuleEngine.Evaluate for this contact.
     public void ProcessCottonTouch(CottonState cotton, int touchedZoneIndex, Vector3 touchPos)
     {
         if (cotton == null) return;
@@ -713,7 +725,7 @@ public class StrokeTrackingManager : MonoBehaviour
                 VRHeadsetVisualFeedback.Instance.TriggerMistakeFlash(1.2f);
         }
 
-        Debug.LogWarning($"[StrokeTrackingManager] [{ruleId}] {reason}");
+        Debug.Log($"[StrokeTrackingManager] [{ruleId}] {reason}");
 
         string loggedReason = BuildDetailedStrokeViolationMessage(mistakeZoneIndex, violationType, reason);
         if (PerinealCareManager.Instance != null)
@@ -806,7 +818,7 @@ public class StrokeTrackingManager : MonoBehaviour
 
         if (completedIndices.Count >= 9 || currentStageIndex >= RuleEngine.StageCount)
         {
-            Debug.Log("[StrokeTrackingManager] All 9 Perineal Strokes Completed Successfully!");
+            Debug.Log("[StrokeTrackingManager] All 9 perineal strokes completed.");
 
             if (PerinealCareManager.Instance != null)
             {

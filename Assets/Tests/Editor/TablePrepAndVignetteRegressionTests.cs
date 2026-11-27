@@ -149,20 +149,20 @@ public class TablePrepAndVignetteRegressionTests
         Assert.IsTrue(manager.TryHandleToolRelease(tCatheter));
         Assert.IsTrue(manager.TryHandleToolRelease(tBasin));
 
-        // All 6 slots filled blindly, with ZERO mistake violations before Submit!
+        // All 6 slots filled neutrally with no mistake violations before confirmation.
         for (int i = 0; i < 6; i++) Assert.IsTrue(slots[i].isFilled, $"Slot {i + 1} should accept blind drop.");
         Assert.AreEqual(tDecoyScalpel, slots[0].currentPlacedTool);
         Assert.AreEqual(tGauze, slots[3].currentPlacedTool);
         Assert.AreEqual(0, EvaluationLogger.Instance.events.FindAll(e => !e.isCorrect).Count,
             "Blind slotting must never trigger mistake spoilers before clicking Submit.");
 
-        // Now release an extra tool near already-occupied Slot 2 (no open slot in radius) -> returns false cleanly without penalty
+        // Extra tool near already-occupied Slot 2 returns false without logging a penalty.
         tForceps.transform.position = slots[1].GetTargetSnapPosition();
         Assert.IsFalse(manager.TryHandleToolRelease(tForceps));
         Assert.AreEqual(tClamp, slots[1].currentPlacedTool);
         Assert.AreEqual(0, EvaluationLogger.Instance.events.FindAll(e => !e.isCorrect).Count);
 
-        // Click Submit -> strict evaluation logs Incorrect_Table_Slot, clears ONLY slots 1, 4, 6 (wrong), preserves slots 2, 3, 5!
+        // Confirm logs Incorrect_Table_Slot, clears misplaced slots (1, 4, 6), and keeps correct slots (2, 3, 5).
         manager.ValidateAndConfirmSetup();
 
         var violations = EvaluationLogger.Instance.events.FindAll(e => !e.isCorrect);
@@ -175,7 +175,7 @@ public class TablePrepAndVignetteRegressionTests
         Assert.IsTrue(slots[4].isFilled);
         Assert.IsFalse(slots[5].isFilled);
 
-        // Fix the 3 cleared slots and Submit again -> completes cleanly!
+        // Correct the 3 cleared slots and re-confirm.
         tForceps.transform.position = slots[0].GetTargetSnapPosition();
         tBasin.transform.position = slots[3].GetTargetSnapPosition();
         tGauze.transform.position = slots[5].GetTargetSnapPosition();
@@ -220,7 +220,7 @@ public class TablePrepAndVignetteRegressionTests
             new Vector3(-0.009789416f, -0.0061000586f, 0.025713079f),
             new Quaternion(0.49228984f, -0.50759315f, 0.5075929f, 0.4922899f));
 
-        // 1) Inactive duplicate children match to sub-millimeter precision (even under Slot_6 scale 0.87626 and Slot_4 rotation!)
+        // Inactive duplicate children match target poses across scale and rotation differences.
         slot4.GetTargetSnapPose(tBasin, out Vector3 kbPos, out Quaternion kbRot);
         Assert.Less(Vector3.Distance(refKB1.position, kbPos), 0.0001f);
         Assert.Less(Quaternion.Angle(refKB1.rotation, kbRot), 0.05f);
@@ -233,12 +233,12 @@ public class TablePrepAndVignetteRegressionTests
         Assert.Less(Vector3.Distance(refGauze1.position, gauzePos), 0.0001f);
         Assert.Less(Quaternion.Angle(refGauze1.rotation, gauzeRot), 0.05f);
 
-        // 2) Wrong-slot Gauze on Slot_4 matches gauze (6) duplicate inside Slot_4!
+        // Wrong-slot gauze on Slot_4 matches the gauze duplicate inside Slot_4.
         slot4.GetTargetSnapPose(tGauze, out Vector3 gauzeIn4Pos, out Quaternion gauzeIn4Rot);
         Assert.Less(Vector3.Distance(refGauzeInSlot4.position, gauzeIn4Pos), 0.0001f);
         Assert.Less(Quaternion.Angle(refGauzeInSlot4.rotation, gauzeIn4Rot), 0.05f);
 
-        // 3) Artery_Forcep dropped on Slot_4 (no Forceps duplicate in Slot_4) derives relative pose from Slot_1 home pose!
+        // Artery forceps on Slot_4 derives relative pose from Slot_1 home pose.
         slot4.GetTargetSnapPose(tForceps, out Vector3 forcepsIn4Pos, out Quaternion forcepsIn4Rot);
         Assert.Less(Vector3.Distance(slot4.transform.position, forcepsIn4Pos), 0.0001f);
         Assert.Less(Quaternion.Angle(slot4.transform.rotation * Quaternion.Euler(90f, 92.5f, 0f), forcepsIn4Rot), 0.05f);

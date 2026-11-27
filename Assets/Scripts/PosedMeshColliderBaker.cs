@@ -1,10 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Bakes the posed SkinnedMeshRenderer into a MeshCollider at runtime/editor start,
-/// ensuring all physical raycasts, closest-point checks, and decal projections
-/// conform directly and with 100% precision to the mother's visible 3D anatomy.
-/// </summary>
+// Bakes the posed SkinnedMeshRenderer into a MeshCollider so raycasts match the visible anatomy.
 [RequireComponent(typeof(SkinnedMeshRenderer))]
 public class PosedMeshColliderBaker : MonoBehaviour
 {

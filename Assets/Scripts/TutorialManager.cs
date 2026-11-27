@@ -13,15 +13,7 @@ public enum TutorialState
     Step4_Completed
 }
 
-/// <summary>
-/// Master sequence manager for TutorialScene.
-/// Drives the 3D Holographic Controller Guide (HolographicTutorialGuide) through:
-///   Step 1: Grabbing the Pitcher / instrument using the controller Grip button.
-///   Step 2: Interacting with a floating sample UI panel button using the controller Ray & Index Trigger.
-///   Step 3: Picking up an antiseptic cotton ball with Pickup Forceps, grabbing Handling Forceps,
-///           transferring the cotton with Button A, and discarding it into the trash basin.
-///   Step 4: Smooth fade transition into MainScene (Delivery Room).
-/// </summary>
+// Guides new users through TutorialScene (grabbing, UI interaction, forceps transfer, and scene handoff).
 public class TutorialManager : MonoBehaviour
 {
     public static TutorialManager Instance { get; private set; }
@@ -133,6 +125,7 @@ public class TutorialManager : MonoBehaviour
     private float step3HandlingHoldTimer = 0f;
     private bool step3HandlingAlreadyHeldAtStart = false;
     private bool isTransitioningStep = false;
+    private bool isTransitioningScene = false;
     private bool hasDisposedCottonInTrash = false;
     private float step3MissedTrashElapsed = 0f;
     private const float Step3MissedTrashFallGraceSeconds = 1.2f;
@@ -140,6 +133,11 @@ public class TutorialManager : MonoBehaviour
     private void Awake()
     {
         if (Instance == null) Instance = this;
+        else if (Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
         if (audioSource == null) audioSource = GetComponent<AudioSource>();
 
         if (wasteBasin == null)
@@ -182,6 +180,16 @@ public class TutorialManager : MonoBehaviour
     private void OnDisable()
     {
         WasteBasin.OnCottonDisposed -= HandleWasteBasinCottonDisposed;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        if (demoTool != null)
+        {
+            demoTool.selectEntered.RemoveListener(OnDemoToolGrabbed);
+            demoTool.selectExited.RemoveListener(OnDemoToolReleased);
+        }
     }
 
     private void HandleWasteBasinCottonDisposed(WasteBasin basin, CottonState cotton)
@@ -273,9 +281,7 @@ public class TutorialManager : MonoBehaviour
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // STEP 1: GRAB MECHANIC (HOLD GRIP BUTTON TO PICK UP PITCHER)
-    // ══════════════════════════════════════════════════════════════════
+    // Step 1: grab mechanic (hold Grip to pick up pitcher)
 
     public void SetupStep1()
     {
@@ -398,9 +404,7 @@ public class TutorialManager : MonoBehaviour
         SetupStep2();
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // STEP 2: UI BUTTON INTERACTION WITH SAMPLE PANEL (TRIGGER BUTTON)
-    // ══════════════════════════════════════════════════════════════════
+    // Step 2: UI panel interaction (Trigger button)
 
     public void SetupStep2()
     {
@@ -496,9 +500,7 @@ public class TutorialManager : MonoBehaviour
         SetupStep3();
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // STEP 3: COTTON BALL & DUAL-FORCEPS TRANSFER (BUTTON A)
-    // ══════════════════════════════════════════════════════════════════
+    // Step 3: cotton ball and dual-forceps transfer (Button A)
 
     public void SetupStep3()
     {
@@ -791,9 +793,7 @@ public class TutorialManager : MonoBehaviour
         return grab != null && grab.isSelected;
     }
 
-    // ══════════════════════════════════════════════════════════════════
-    // STEP 4: COMPLETION
-    // ══════════════════════════════════════════════════════════════════
+    // Step 4: completion and transition to MainScene
 
     private IEnumerator CompleteTutorialRoutine()
     {
@@ -816,6 +816,8 @@ public class TutorialManager : MonoBehaviour
 
     public void OnProceedToMainSceneClicked()
     {
+        if (isTransitioningScene) return;
+        isTransitioningScene = true;
         PlaySound(stepCompleteClip);
         Debug.Log("[TutorialManager] Loading MainScene (Delivery Room)...");
         VRSceneTransitionFader.FadeToScene("MainScene");

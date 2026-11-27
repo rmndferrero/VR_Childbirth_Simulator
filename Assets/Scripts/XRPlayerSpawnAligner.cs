@@ -3,20 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 using Unity.XR.CoreUtils;
 
-/// <summary>
-/// 1. Spawns the VR player's HEAD/EYES exactly where the 'Player' GameObject and Blue Ball are in the Scene,
-///    compensating for room-scale VR guardian offsets and physical standing/sitting differences.
-/// 2. Continuously enforces target eye height in LateUpdate so XROrigin cannot overwrite Camera Offset.
-/// 3. Keeps the CharacterController base firmly on the floor (Y = 0) to eliminate locomotion pop.
-/// 4. Configures the Player CharacterController to pass through tables/props while colliding with walls and floor.
-/// </summary>
+// Aligns the XR Origin head position and eye height to the scene spawn point and configures table pass-through collision.
 [RequireComponent(typeof(XROrigin))]
 public class XRPlayerSpawnAligner : MonoBehaviour
 {
     public static XRPlayerSpawnAligner Instance { get; private set; }
 
     [Header("Spawn Position Mode")]
-    [Tooltip("If TRUE (Default): The VR player spawns at the EXACT position and rotation where you place the 'Player' in the Scene!")]
+    [Tooltip("When true, aligns the headset to the Player GameObject transform in the scene.")]
     public bool spawnAtCurrentScenePosition = true;
 
     [Tooltip("Optional custom spawn point transform. Used only when spawnAtCurrentScenePosition is false.")]

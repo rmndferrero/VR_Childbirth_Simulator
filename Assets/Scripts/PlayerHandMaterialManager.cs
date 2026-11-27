@@ -3,10 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-/// <summary>
-/// Manages player hand visual materials (Human Skin vs Sterile Surgical Gloves)
-/// and triggers a smooth camera-tracking floating notification HUD when gloves are equipped.
-/// </summary>
+// Swaps player hand materials between skin and sterile surgical gloves and shows a brief HUD notice.
 public class PlayerHandMaterialManager : MonoBehaviour
 {
     public static PlayerHandMaterialManager Instance { get; private set; }
@@ -16,14 +13,14 @@ public class PlayerHandMaterialManager : MonoBehaviour
     public SkinnedMeshRenderer rightHandMesh;
 
     [Header("Materials")]
-    [Tooltip("Brown human skin material used initially.")]
+    [Tooltip("Default skin material used before Step 6.")]
     public Material skinMaterial;
 
-    [Tooltip("Blue sterile surgical glove material used after perineal care.")]
+    [Tooltip("Sterile surgical glove material equipped at Step 6.")]
     public Material gloveMaterial;
 
     [Header("Notification HUD Settings")]
-    [Tooltip("Distance from headset where the notification floats (close-range in-your-face).")]
+    [Tooltip("Distance in meters in front of the VR headset camera.")]
     public float hudDistance = 0.48f;
 
     [Tooltip("Vertical height offset relative to headset eye level.")]
@@ -45,13 +42,19 @@ public class PlayerHandMaterialManager : MonoBehaviour
     {
         if (Instance != null && Instance != this)
         {
-            Destroy(gameObject);
+            // Destroy only the duplicate component; this script lives on the XR Origin root.
+            Destroy(this);
             return;
         }
         Instance = this;
 
         FindHandMeshes();
         CreateNotificationHUD();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
     }
 
     private void Start()
@@ -132,6 +135,8 @@ public class PlayerHandMaterialManager : MonoBehaviour
 
     public void ShowNotification(string title, string subtitle)
     {
+        if (!isActiveAndEnabled) return;
+
         if (notificationCoroutine != null)
         {
             StopCoroutine(notificationCoroutine);

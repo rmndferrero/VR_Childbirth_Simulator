@@ -1,25 +1,23 @@
 using UnityEngine;
 
-// A data asset describing one wipe zone. Create instances via
-// Assets > Create > PeriCare > Stroke Zone Definition.
-// Values here are placeholders until the real clinical sequence is confirmed.
+// Data asset defining one perineal stroke zone's label, order index, and direction parameters.
 [CreateAssetMenu(menuName = "PeriCare/Stroke Zone Definition")]
 public class StrokeZoneDefinition : ScriptableObject
 {
     [Header("Identity")]
-    [Tooltip("Human-readable name shown in logs, e.g. 'Zone A - Placeholder'.")]
+    [Tooltip("Anatomical zone name shown in logs and UI, e.g. 'Right Labia Majora'.")]
     public string zoneName;
 
-    [Tooltip("Position in the wipe sequence, starting at 0. Used to check cleanest-to-dirtiest order.")]
+    [Tooltip("Zero-based index in the clean-to-dirty sequence.")]
     public int expectedOrderIndex;
 
     [Header("Stroke Shape")]
-    [Tooltip("Expected wipe direction in the shell's LOCAL space, e.g. (0, -1, 0) for top-to-bottom. Doesn't need to be exact yet - this is what we'll tune once the real technique is confirmed.")]
+    [Tooltip("Expected wipe direction in local space, e.g. (0, -1, 0) for top-to-bottom.")]
     public Vector3 idealDirectionLocal = Vector3.down;
 
-    [Tooltip("How many degrees off the ideal direction is still considered acceptable.")]
+    [Tooltip("Maximum angular deviation (degrees) allowed from the ideal wipe direction.")]
     public float directionToleranceDegrees = 35f;
 
-    [Tooltip("How much backward movement (in meters) along the ideal direction is tolerated before it's flagged as backtracking/scrubbing. Keep small - this exists mainly to absorb natural hand jitter.")]
+    [Tooltip("Maximum backward movement (meters) tolerated to absorb hand jitter.")]
     public float maxBacktrackDistance = 0.004f;
 }

@@ -25,22 +25,14 @@ public enum ClinicalViolationType
     Floor_Drop_Instrument,
     Contaminated_Drop_Outside_Basin,
 
-    // Decision Matrix only (no legacy penalty). Appended last to keep existing serialized values.
+    // Appended last to preserve serialized enum values in existing assets.
     Forceps_Transfer_Error,
 
-    // Step 2: Perineal water wash off-target area (e.g. pouring onto thighs/abdomen instead of perineum)
     Wrong_Washing_Area,
-
-    // Steps 3-5: Incorrect iodine concentration or dipping before rinse completes
     Wrong_Antiseptic_Solution
 }
 
-/// <summary>
-/// Centralized ScriptableObject managing all clinical scoring benchmarks,
-/// passing thresholds, and itemized violation point deductions.
-/// Instructors can create and swap rubrics (e.g. Strict OSCE vs. Practice Mode)
-/// directly in the Unity Inspector without recompiling code.
-/// </summary>
+// Configurable thresholds and per-violation penalties editable in the Unity Inspector.
 [CreateAssetMenu(fileName = "SimulationScoringRubric", menuName = "VR Simulator/Scoring Rubric")]
 public class SimulationScoringRubricSO : ScriptableObject
 {

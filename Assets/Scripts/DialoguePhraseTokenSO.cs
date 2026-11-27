@@ -2,16 +2,12 @@ using UnityEngine;
 
 public enum PhraseSlotCategory
 {
-    Introduction = 0,          // Stage Weight: 25% (Greeting, self-introduction, student nurse role)
-    PatientIdentification = 1,  // Stage Weight: 35% (Two-way identity verification)
-    ProcedureExplanation = 2    // Stage Weight: 40% (Sensory and procedural preparation)
+    Introduction = 0,           // 0.25 weight
+    PatientIdentification = 1,  // 0.35 weight
+    ProcedureExplanation = 2    // 0.40 weight
 }
 
-/// <summary>
-/// ScriptableObject defining an individual dialogue phrase token (chip)
-/// used in the 3-Slot Drag-and-Drop Phrase Formulation Decision Matrix.
-/// Evaluates Professionalism, Empathy, and Clarity on a 1.0 to 5.0 rubric scale.
-/// </summary>
+// Single dialogue phrase option for Step 1, rated 1-5 on professionalism, empathy, and clarity.
 [CreateAssetMenu(fileName = "NewPhraseToken", menuName = "VR Simulator/Dialogue Phrase Token")]
 public class DialoguePhraseTokenSO : ScriptableObject
 {

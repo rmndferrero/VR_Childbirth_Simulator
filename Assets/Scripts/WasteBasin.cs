@@ -1,12 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
-/// <summary>
-/// Interior disposal zone for the Trash Can / Waste Basin.
-/// Strictly negates the cotton ball drop penalty when cotton is dropped inside the bin.
-/// NEVER interferes with, cancels, or modifies ForcepsController or the player's grip.
-/// </summary>
+// Trigger volume inside the waste basin that safely discards released cotton balls without affecting forceps grip.
 public class WasteBasin : MonoBehaviour
 {
     public static event Action<WasteBasin, CottonState> OnCottonDisposed;
@@ -64,16 +61,16 @@ public class WasteBasin : MonoBehaviour
     {
         if (other == null) return;
 
-        // Strictly check for CottonState component only (never match 'CottonSocket' on the forceps!)
+        // Match only CottonState so forceps sockets are never intercepted.
         CottonState cotton = other.GetComponent<CottonState>() ?? other.GetComponentInParent<CottonState>();
         if (cotton == null) return;
 
         int id = cotton.GetInstanceID();
 
-        // Mark safely inside bin so CottonState's drop timer is negated while inside the interior trigger
+        // Negate drop penalty while the cotton ball is inside the basin volume.
         cotton.MarkSafelyDiscardedInBin();
 
-        // Only finalize disposal once the player actually releases/drops the cotton ball (never force-cancel forceps!)
+        // Finalize disposal only after the cotton ball is released from forceps.
         if (cotton.currentHolder == null && !disposedCottonIds.Contains(id))
         {
             disposedCottonIds.Add(id);
@@ -95,6 +92,12 @@ public class WasteBasin : MonoBehaviour
 
             if (Application.isPlaying)
             {
+                // Disable interaction immediately so forceps cannot re-select a cotton scheduled for destruction.
+                var grab = cotton.GetComponent<XRGrabInteractable>();
+                if (grab != null) grab.enabled = false;
+                var col = cotton.GetComponent<Collider>();
+                if (col != null) col.enabled = false;
+
                 Destroy(cotton.gameObject, 0.20f);
             }
             else

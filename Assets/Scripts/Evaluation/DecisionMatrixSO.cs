@@ -2,11 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Inspector-editable Decision Matrix definition (weights, severity tiers, step applicability and
-/// violation -> criterion/severity mapping). A nursing instructor can tune every value here without code.
-/// Runs in parallel to the legacy 100-minus-penalties score; it never changes that score.
-/// </summary>
+// Inspector-editable Decision Matrix configuration (weights, severities, step applicability, and violation rules).
 [CreateAssetMenu(fileName = "DecisionMatrix", menuName = "VR Simulator/Decision Matrix")]
 public class DecisionMatrixSO : ScriptableObject
 {
@@ -14,7 +10,7 @@ public class DecisionMatrixSO : ScriptableObject
     public class StepRow
     {
         public string stepName;
-        [Tooltip("Uncheck to mark the cell N/A. A cell that receives a violation is always scored.")]
+        [Tooltip("Uncheck to mark this cell N/A unless a violation occurs in this step.")]
         public bool sterility = true;
         public bool sequence = true;
         public bool technique = true;
@@ -28,36 +24,42 @@ public class DecisionMatrixSO : ScriptableObject
         public MatrixCriterion criterion;
         public MistakeSeverity severity = MistakeSeverity.Moderate;
         [TextArea(1, 3)]
-        [Tooltip("Shown in the Mistake Gallery as the correct technique.")]
+        [Tooltip("Recommended corrective technique for this violation.")]
         public string correctTechnique;
     }
 
-    [Header("Criterion Weights (WSM, renormalised automatically)")]
+    [Header("Criterion Weights (WSM)")]
     [Range(0f, 1f)] public float sterilityWeight = 0.35f;
     [Range(0f, 1f)] public float sequenceWeight = 0.25f;
     [Range(0f, 1f)] public float techniqueWeight = 0.25f;
     [Range(0f, 1f)] public float communicationWeight = 0.15f;
 
-    [Header("Severity Tiers (cell points deducted, once per violation type per step)")]
+    [Header("Cell Deduction Weights")]
     public float moderateDeduction = 25f;
     public float severeDeduction = 50f;
 
-    [Header("Rows: Steps 1-7")]
+    [Header("Step Applicability (Steps 1-7)")]
     public List<StepRow> steps = CreatePlaceholderRows();
 
-    [Tooltip("Step whose Communication cell uses the phrase-board composite score.")]
+    [Tooltip("Step whose Communication cell uses the Step 1 phrase-board score.")]
     public int communicationStep = 1;
 
     [Header("Violation Mapping")]
     public List<ViolationRule> violationRules = CreatePlaceholderRules();
 
+    private static List<ViolationRule> cachedDefaultRules;
+
+    // Falls back to built-in defaults if an older asset omits a newer enum value.
     public bool TryGetRule(ClinicalViolationType type, out ViolationRule rule)
     {
         rule = violationRules != null ? violationRules.Find(r => r.violationType == type) : null;
+        if (rule != null) return true;
+
+        if (cachedDefaultRules == null) cachedDefaultRules = CreatePlaceholderRules();
+        rule = cachedDefaultRules.Find(r => r.violationType == type);
         return rule != null;
     }
 
-    /// <summary>Builds the plain config used by DecisionMatrixEvaluator. Thresholds come from the scoring rubric.</summary>
     public DecisionMatrixConfig ToConfig(SimulationScoringRubricSO rubric = null)
     {
         var config = new DecisionMatrixConfig
@@ -84,7 +86,7 @@ public class DecisionMatrixSO : ScriptableObject
         return config;
     }
 
-    [ContextMenu("Reset To Placeholder Values")]
+    [ContextMenu("Reset To Default Values")]
     private void ResetToPlaceholder()
     {
         sterilityWeight = 0.35f; sequenceWeight = 0.25f; techniqueWeight = 0.25f; communicationWeight = 0.15f;
@@ -127,7 +129,7 @@ public class DecisionMatrixSO : ScriptableObject
             R(ClinicalViolationType.Out_Of_Order_Stroke, Sq, Mod, "Follow the 9-stroke anatomical sequence, one stroke at a time."),
             R(ClinicalViolationType.Reused_Cotton_Ball, St, Mod, "Use one fresh cotton ball per stroke and discard it in the waste basin."),
             R(ClinicalViolationType.One_Handed_Drape_Violation, Te, Mod, "Grab and unfold the sterile linen with both hands before placing it."),
-            R(ClinicalViolationType.Out_Of_Order_Drape, Sq, Mod, "Drape in order: under the buttocks first, then the remaining zones."),
+            R(ClinicalViolationType.Out_Of_Order_Drape, Sq, Mod, "Drape in order: 1. Under buttocks, 2. Abdomen, then left or right leg (either order), and finally the Mayo stand."),
             R(ClinicalViolationType.Incorrect_Table_Slot, Te, Mod, "Place each instrument in its designated Mayo table slot."),
             R(ClinicalViolationType.Unsterile_Mayo_Placement_Violation, St, Sev, "Drape the Mayo stand with sterile linen before placing instruments on it."),
             R(ClinicalViolationType.Floor_Drop_Instrument, St, Mod, "Keep instruments and linen over the sterile field; return them to the tray."),

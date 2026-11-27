@@ -5,12 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Controls floating poke UI dialogues across the 8-step simulation:
-/// - Step 1: Patient communication & informed consent.
-/// - Step 7: Setup table transition prompt.
-/// - Step 8: Comprehensive final score calculation & mistake summary evaluation with restart button.
-/// </summary>
+// Handles the floating VR poke prompt for Step 1 patient briefing and fallback dialogue panels.
 public class FloatingPokeDialogueUI : MonoBehaviour
 {
     public static FloatingPokeDialogueUI Instance { get; private set; }

@@ -25,6 +25,8 @@ public class MenuScreenController : MonoBehaviour
     public AudioSource audioSource;
     public AudioClip clickClip;
 
+    private bool isTransitioningScene = false;
+
     private void Awake()
     {
         if (audioSource == null) audioSource = GetComponent<AudioSource>();
@@ -96,6 +98,8 @@ public class MenuScreenController : MonoBehaviour
 
     private void OnYesTutorialClicked()
     {
+        if (isTransitioningScene) return;
+        isTransitioningScene = true;
         PlaySound();
         Debug.Log("[MenuScreen] Loading TutorialScene...");
         VRSceneTransitionFader.FadeToScene("TutorialScene");
@@ -103,6 +107,8 @@ public class MenuScreenController : MonoBehaviour
 
     private void OnNoTutorialClicked()
     {
+        if (isTransitioningScene) return;
+        isTransitioningScene = true;
         PlaySound();
         Debug.Log("[MenuScreen] Skipping tutorial, loading MainScene...");
         VRSceneTransitionFader.FadeToScene("MainScene");

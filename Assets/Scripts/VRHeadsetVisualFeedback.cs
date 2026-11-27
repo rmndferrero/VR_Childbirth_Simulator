@@ -5,18 +5,13 @@ using TMPro;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-/// <summary>
-/// Controls VR Headset Point-Of-View (POV) visual feedback:
-/// 1. Glowing Red Vignette border in player's vision on protocol violations / unauthorized tool grabbing.
-/// 2. Close-range, "in-your-face" floating HUD banners for critical feedback (Step 1 tool warnings, Glove unlocks, etc.).
-/// 3. Controller haptic feedback.
-/// </summary>
+// Renders in-headset corrective feedback: stereo red vignette, floating warning banner, audio buzzer, and haptics.
 public class VRHeadsetVisualFeedback : MonoBehaviour
 {
     public static VRHeadsetVisualFeedback Instance { get; private set; }
 
-    [Header("In-Face HUD Settings")]
-    [Tooltip("Distance in meters from the VR headset to the HUD (close-range in-your-face).")]
+    [Header("HUD Settings")]
+    [Tooltip("Distance in meters in front of the VR headset camera.")]
     public float hudDistance = 0.48f;
 
     [Tooltip("Vertical offset relative to eye level.")]

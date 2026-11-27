@@ -311,14 +311,15 @@ public static class BuildSimulationUI
 
     public static GameObject BuildSummaryScreen(Transform parent, TMP_FontAsset font)
     {
-        var panelSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Unity UI Samples/Textures and Sprites/Rounded UI/UIPanel.png");
-        var btnSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Unity UI Samples/Textures and Sprites/Rounded UI/UIButtonDefault.png");
+        // Use Unity's built-in pure-white 9-sliced UISprite instead of UIPanel/UIButtonDefault
+        // (which have dark bevels and soft drop shadows that look blurred when tinted and scaled).
+        var crispSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
 
         var root = CreateUIRect("SummaryScreen", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         var controller = root.AddComponent<SummaryScreenController>();
         controller.rootScreenObject = root;
 
-        SummaryScreenController.ConstructBetaDashboardUI(controller, font, panelSprite, btnSprite);
+        SummaryScreenController.ConstructBetaDashboardUI(controller, font, crispSprite, crispSprite);
         return root;
     }
 

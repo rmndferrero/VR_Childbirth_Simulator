@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-/// <summary>
-/// One repeated-or-not mistake, grouped per step and violation type. Feeds the Mistake Gallery.
-/// </summary>
+// Grouped violation entry per step and violation type.
 [Serializable]
 public class MistakeSummary
 {
@@ -17,12 +15,10 @@ public class MistakeSummary
     public float firstTime;
     public string firstDetail;
     public string captureId;
-    public bool scored;            // false for unclassified mistakes or the overridden Communication cell
+    public bool scored;            // false for unclassified entries or the Step 1 communication override
 }
 
-/// <summary>
-/// One cell of the matrix (step x criterion). Flat so JsonUtility can serialise the result.
-/// </summary>
+// Per-step diagnostic cell (step x criterion).
 [Serializable]
 public class MatrixCell
 {
@@ -41,10 +37,15 @@ public class MatrixCell
 public class CriterionScore
 {
     public MatrixCriterion criterion;
-    public float weight;            // as configured
-    public float effectiveWeight;   // renormalised over criteria that have applicable cells
+    public float weight;
+    public float effectiveWeight;   // normalized over applicable criteria
     public bool applicable;
-    public float score;             // mean of applicable cells
+    public float score;             // pillar tier score (0, 50, 75, 100) or Step 1 communication score
+    public int totalMistakes;
+    public int severeMistakes;
+    public bool isCritical;         // true on any severe breach, 6+ pillar mistakes, or communication < 50
+    public int visualSegments = 4;  // 1-4 segments for the VR summary bar
+    public CompetencyLevel level = CompetencyLevel.Optimal;
 }
 
 [Serializable]
@@ -52,9 +53,12 @@ public class DecisionMatrixResult
 {
     public List<MatrixCell> cells = new List<MatrixCell>();
     public List<CriterionScore> criteria = new List<CriterionScore>();
-    public List<MistakeSummary> mistakes = new List<MistakeSummary>();   // Severe first, then by step / time
+    public List<MistakeSummary> mistakes = new List<MistakeSummary>();   // severe first, then step and time
     public float matrixScore;
-    // Threshold bands are kept in memory only (not exported or shown on the summary screen).
+    public CompetencyLevel overallLevel = CompetencyLevel.Optimal;
+    public int overallSegments = 4;
+    public bool hasCriticalFlag;
+    // Internal thresholds kept for diagnostics and unit tests; not displayed on the VR summary UI.
     [NonSerialized] public string rating;
     [NonSerialized] public bool passed;
     [NonSerialized] public bool honors;
@@ -68,16 +72,11 @@ public class DecisionMatrixResult
         criteria.FirstOrDefault(c => c.criterion == criterion);
 }
 
-/// <summary>
-/// Weighted Sum Model Decision Matrix. Rows = steps 1..N, columns = criteria.
-///   cell      = max(0, 100 - sum of deductions), each violation type deducted once per step
-///   criterion = mean of applicable cells (N/A cells excluded)
-///   matrix    = sum(w * criterion) / sum(w) over criteria with at least one applicable cell
-/// Severe mistakes never fail the run; they are flagged and listed first.
-/// </summary>
+// Evaluates logged session events using a pillar-level tiered Weighted Sum Model
+// (Sterility 0.35, Sequence 0.25, Technique 0.25, Communication 0.15) and maps
+// the result to qualitative competency bands and 4-segment visual bars.
 public static class DecisionMatrixEvaluator
 {
-    /// <param name="communicationScore">Phrase-board composite (0-100) for the communication step, or null if none.</param>
     public static DecisionMatrixResult Evaluate(DecisionMatrixConfig config, IEnumerable<EvaluationEvent> events, float? communicationScore = null)
     {
         if (config == null) throw new ArgumentNullException(nameof(config));
@@ -89,7 +88,7 @@ public static class DecisionMatrixEvaluator
             .Where(e => e != null && !e.isCorrect)
             .ToList();
 
-        // Group repeats: one summary per (step, type).
+        // Group repeats: one summary per (step, violationType/action).
         var groups = mistakeEvents
             .GroupBy(e => (e.step, e.GroupKey))
             .Select(g =>
@@ -111,7 +110,7 @@ public static class DecisionMatrixEvaluator
             })
             .ToList();
 
-        // Build cells.
+        // Build per-step diagnostic cells (step x criterion).
         for (int step = 1; step <= stepCount; step++)
         {
             for (int c = 0; c < DecisionMatrixConfig.CriterionCount; c++)
@@ -149,19 +148,52 @@ public static class DecisionMatrixEvaluator
             }
         }
 
-        // Criterion scores and weighted sum.
+        // Compute pillar-level tiered scores and weighted sum across the 4 criteria.
         float weightSum = 0f, weighted = 0f;
         for (int c = 0; c < DecisionMatrixConfig.CriterionCount; c++)
         {
             var criterion = (MatrixCriterion)c;
             var applicableCells = result.cells.Where(x => x.criterion == criterion && x.applicable).ToList();
+            var pillarEvents = mistakeEvents
+                .Where(e => e.criterion == criterion && e.severity != MistakeSeverity.NoMistake)
+                .ToList();
+
+            int totalMistakes = pillarEvents.Count;
+            int severeMistakes = pillarEvents.Count(e => e.severity == MistakeSeverity.Severe);
+            bool isApplicable = applicableCells.Count > 0 || totalMistakes > 0;
+
+            float pillarScore = 0f;
+            bool isCritical = false;
+            int segments = 4;
+            CompetencyLevel level = CompetencyLevel.Optimal;
+
+            if (criterion == MatrixCriterion.Communication && communicationScore.HasValue)
+            {
+                isApplicable = true;
+                pillarScore = Clamp(communicationScore.Value, 0f, 100f);
+                isCritical = pillarScore < config.commSuboptimalThreshold || severeMistakes > 0;
+                MapCommunicationStanding(pillarScore, config, out level, out segments);
+            }
+            else if (isApplicable)
+            {
+                pillarScore = config.ComputePillarTierScore(totalMistakes, severeMistakes);
+                isCritical = severeMistakes > 0 || totalMistakes >= config.tierCriticalMinMistakes;
+                MapTechnicalPillarStanding(pillarScore, config, out level, out segments);
+            }
+
             var cs = new CriterionScore
             {
                 criterion = criterion,
                 weight = config.criterionWeights[c],
-                applicable = applicableCells.Count > 0,
-                score = applicableCells.Count > 0 ? applicableCells.Average(x => x.score) : 0f
+                applicable = isApplicable,
+                score = pillarScore,
+                totalMistakes = totalMistakes,
+                severeMistakes = severeMistakes,
+                isCritical = isCritical,
+                visualSegments = segments,
+                level = level
             };
+
             if (cs.applicable && cs.weight > 0f)
             {
                 weightSum += cs.weight;
@@ -169,22 +201,106 @@ public static class DecisionMatrixEvaluator
             }
             result.criteria.Add(cs);
         }
+
         foreach (var cs in result.criteria)
             cs.effectiveWeight = cs.applicable && weightSum > 0f ? cs.weight / weightSum : 0f;
 
         result.matrixScore = weightSum > 0f ? weighted / weightSum : 100f;
-        result.passed = result.matrixScore >= config.passThreshold;
-        result.honors = result.matrixScore >= config.honorsThreshold;
-        result.rating = result.honors ? "Honors" : result.passed ? "Pass" : "Below Passing";
-
         result.mistakes = groups
             .OrderByDescending(m => m.severity)
             .ThenBy(m => m.step)
             .ThenBy(m => m.firstTime)
             .ToList();
-        result.severeCount = groups.Count(m => m.severity == MistakeSeverity.Severe);
+        result.severeCount = mistakeEvents.Count(e => e.severity == MistakeSeverity.Severe);
         result.unclassifiedCount = groups.Count(m => m.criterion == MatrixCriterion.Unclassified);
+        result.hasCriticalFlag = result.severeCount > 0 || result.criteria.Any(c => c.applicable && c.isCritical);
+
+        MapOverallStanding(result.matrixScore, result.hasCriticalFlag, config, out result.overallLevel, out result.overallSegments);
+
+        // Retained for internal diagnostics and tests.
+        result.passed = result.matrixScore >= config.passThreshold;
+        result.honors = result.matrixScore >= config.honorsThreshold;
+        result.rating = FormatCompetencyLabel(result.overallLevel);
         return result;
+    }
+
+    public static string FormatCompetencyLabel(CompetencyLevel level)
+    {
+        switch (level)
+        {
+            case CompetencyLevel.Optimal: return "Optimal";
+            case CompetencyLevel.Suboptimal: return "Suboptimal";
+            case CompetencyLevel.NeedsPractice: return "Needs Practice";
+            default: return "Needs CI Review";
+        }
+    }
+
+    private static void MapTechnicalPillarStanding(float score, DecisionMatrixConfig config, out CompetencyLevel level, out int segments)
+    {
+        if (score >= config.scoreOptimal)
+        {
+            level = CompetencyLevel.Optimal;
+            segments = 4;
+        }
+        else if (score >= config.scoreSuboptimal)
+        {
+            level = CompetencyLevel.Suboptimal;
+            segments = 3;
+        }
+        else if (score >= config.scoreNeedsPractice)
+        {
+            level = CompetencyLevel.NeedsPractice;
+            segments = 2;
+        }
+        else
+        {
+            level = CompetencyLevel.NeedsCIReview;
+            segments = 1;
+        }
+    }
+
+    private static void MapCommunicationStanding(float score, DecisionMatrixConfig config, out CompetencyLevel level, out int segments)
+    {
+        if (score >= config.commOptimalThreshold)
+        {
+            level = CompetencyLevel.Optimal;
+            segments = 4;
+        }
+        else if (score >= config.commSuboptimalThreshold)
+        {
+            level = CompetencyLevel.Suboptimal;
+            segments = score >= config.commAdequateThreshold ? 3 : 2;
+        }
+        else
+        {
+            level = CompetencyLevel.NeedsCIReview;
+            segments = 1;
+        }
+    }
+
+    private static void MapOverallStanding(float matrixScore, bool hasCritical, DecisionMatrixConfig config, out CompetencyLevel level, out int segments)
+    {
+        if (matrixScore >= config.overallOptimalThreshold)
+        {
+            // A critical safety breach caps the overall session profile below Optimal.
+            level = hasCritical ? CompetencyLevel.Suboptimal : CompetencyLevel.Optimal;
+            segments = hasCritical ? 3 : 4;
+        }
+        else if (matrixScore >= config.overallSuboptimalThreshold)
+        {
+            level = CompetencyLevel.Suboptimal;
+            segments = 3;
+        }
+        else if (matrixScore >= config.overallNeedsPracticeThreshold)
+        {
+            level = CompetencyLevel.NeedsPractice;
+            segments = 2;
+        }
+        else
+        {
+            level = CompetencyLevel.NeedsCIReview;
+            segments = 1;
+        }
     }
 
     private static float Clamp(float v, float min, float max) => v < min ? min : v > max ? max : v;

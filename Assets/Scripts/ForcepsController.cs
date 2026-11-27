@@ -49,9 +49,7 @@ public class ForcepsController : MonoBehaviour
 
     public bool IsGrabbed => forcepsGrabInteractable != null && forcepsGrabInteractable.isSelected;
 
-    /// <summary>
-    /// Robust check: true only if the socket is actually holding a valid, non-destroyed cotton interactable.
-    /// </summary>
+    // True only when the socket holds a live, non-destroyed cotton interactable.
     public bool HasCotton
     {
         get
@@ -79,7 +77,6 @@ public class ForcepsController : MonoBehaviour
         if (forcepsGrabInteractable != null)
         {
             forcepsGrabInteractable.trackScale = false;
-            // Lock forceps rigidly into player's hand with zero wobble or lag
             forcepsGrabInteractable.movementType = XRBaseInteractable.MovementType.Instantaneous;
             forcepsGrabInteractable.attachEaseInTime = 0f;
             forcepsGrabInteractable.smoothPosition = false;
@@ -137,6 +134,9 @@ public class ForcepsController : MonoBehaviour
 
     private void OnDisable()
     {
+        CancelInvoke(nameof(ResetSpawnCooldown));
+        isSpawning = false;
+
         if (forcepsGrabInteractable != null)
         {
             forcepsGrabInteractable.selectEntered.RemoveListener(OnForcepsGrabbed);
@@ -182,12 +182,14 @@ public class ForcepsController : MonoBehaviour
 
     private void OnCottonUnsocketed(SelectExitEventArgs args)
     {
-        if (args.interactableObject != null && args.interactableObject.transform != null)
+        // Guard Unity object lifetime behind the IXRSelectInteractable interface (destroyed objects pass C# '!= null').
+        if (args.interactableObject != null &&
+            !(args.interactableObject is Object uObj && uObj == null) &&
+            args.interactableObject.transform != null)
         {
             CottonState cotton = args.interactableObject.transform.GetComponent<CottonState>();
             if (cotton != null) cotton.SetHolder(null);
 
-            // Restore gravity upon release
             Rigidbody rb = args.interactableObject.transform.GetComponent<Rigidbody>();
             if (rb != null)
             {
@@ -275,7 +277,7 @@ public class ForcepsController : MonoBehaviour
                 var list = new System.Collections.Generic.List<IXRSelectInteractable>(cottonSocket.interactablesSelected);
                 foreach (var item in list)
                 {
-                    if (item != null)
+                    if (item != null && !(item is Object uObj && uObj == null))
                         cottonSocket.interactionManager.SelectCancel((IXRSelectInteractor)cottonSocket, item);
                 }
             }
@@ -437,6 +439,12 @@ public class ForcepsController : MonoBehaviour
             return;
         }
 
+        if (cottonSocket == null)
+        {
+            Debug.LogError("[Forceps] Cotton Socket is missing! Assign cottonSocket in the Inspector.");
+            return;
+        }
+
         isSpawning = true;
 
         // Spawn the cotton exactly inside the socket
@@ -537,7 +545,7 @@ public class ForcepsController : MonoBehaviour
                 var list = new System.Collections.Generic.List<IXRSelectInteractable>(cottonSocket.interactablesSelected);
                 foreach (var cotton in list)
                 {
-                    if (cotton != null)
+                    if (cotton != null && !(cotton is Object uObj && uObj == null))
                     {
                         if (cotton.transform != null)
                         {

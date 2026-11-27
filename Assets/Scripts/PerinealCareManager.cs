@@ -14,17 +14,7 @@ public enum PerinealCareState
     STATE_8_FINAL_SUMMARY
 }
 
-/// <summary>
-/// Controls the step-by-step clinical state progression:
-/// Step 1: Talk to Mother / Informed Consent
-/// Step 2: Preliminary Water Wash (0-100%)
-/// Step 3: 7.5% Iodine 9-Ball Technique (Washable light green puddles)
-/// Step 4: Antiseptic Rinse (Pitcher washes puddles 0-100%)
-/// Step 5: 10% Iodine Surgical Paint (Persistent amber coating)
-/// Step 6: Sterile Draping (Strict two-handed grab, 4 zones)
-/// Step 7: Setup Table (Placeholder / Mayo prep)
-/// Step 8: Done / Final Score Calculation & Evaluation Summary UI
-/// </summary>
+// Manages scene UI and step handoffs across Steps 1-8 in sync with VRDemoGameManager.
 public class PerinealCareManager : MonoBehaviour
 {
     public static PerinealCareManager Instance { get; private set; }
@@ -96,6 +86,7 @@ public class PerinealCareManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (Instance == this) Instance = null;
         if (motherDrapingManager != null)
         {
             motherDrapingManager.OnAllDrapesCompleted -= OnDrapingCompleted;
@@ -219,7 +210,7 @@ public class PerinealCareManager : MonoBehaviour
                 {
                     motherDrapingManager.BeginDrapingPhase();
                 }
-                Debug.Log("[PerinealCareManager] Step 6: Sterile Draping Started. Player equipped blue gloves. Place dry linen on Under Buttocks -> Abdomen -> Left Thigh -> Right Thigh.");
+                Debug.Log("[PerinealCareManager] Step 6 started: sterile draping (5 targets including Mayo stand).");
                 break;
 
             case PerinealCareState.STATE_7_SETUP_TABLE:
@@ -231,7 +222,7 @@ public class PerinealCareManager : MonoBehaviour
                 {
                     TablePrepManager.Instance.StartTablePrepPhase();
                 }
-                Debug.Log("[PerinealCareManager] Step 7: Setup Table (Mayo Prep) - 5 tool placement slots active on Table 2.");
+                Debug.Log("[PerinealCareManager] Step 7 started: Mayo table instrument setup (6 slots).");
                 break;
 
             case PerinealCareState.STATE_8_FINAL_SUMMARY:
@@ -246,7 +237,7 @@ public class PerinealCareManager : MonoBehaviour
                 {
                     floatingDialogueUI.ShowSummaryEvaluation(100 - (totalMistakes * 5), procedureLog);
                 }
-                Debug.Log("[PerinealCareManager] Step 8: Procedure Complete! Showing Final Score & Mistake Breakdown Summary UI.");
+                Debug.Log("[PerinealCareManager] Step 8 reached: opening summary scene.");
                 break;
         }
 
@@ -358,7 +349,7 @@ public class PerinealCareManager : MonoBehaviour
     {
         totalMistakes++;
         procedureLog.Add(message);
-        Debug.LogWarning($"[Clinical Violation] {message} (-{penaltyPoints} pts)");
+        Debug.Log($"[Clinical Violation] {message} (-{penaltyPoints} pts)");
 
         if (VRDemoGameManager.Instance != null)
         {
@@ -370,7 +361,7 @@ public class PerinealCareManager : MonoBehaviour
     {
         totalMistakes++;
         procedureLog.Add(message);
-        Debug.LogWarning($"[Clinical Violation] [{violationType}] {message} (-{penaltyPoints} pts)");
+        Debug.Log($"[Clinical Violation] [{violationType}] {message} (-{penaltyPoints} pts)");
 
         if (VRDemoGameManager.Instance != null)
         {

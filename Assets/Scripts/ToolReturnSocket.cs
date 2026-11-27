@@ -5,13 +5,7 @@ using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-/// <summary>
-/// Manages return socket locations for tools on Table 1 and Table 2.
-/// Features:
-/// - Proximity detection: shows a blue holographic ghost mesh when the tool is held nearby.
-/// - Snap & Lock: releasing the tool near the socket snaps it cleanly into place (0 penalty).
-/// - Allows the player to freely pick up and return tools at any time.
-/// </summary>
+// Return socket for surgical instruments on Table 1, showing a proximity guide and snapping on release.
 public class ToolReturnSocket : MonoBehaviour
 {
     [Header("Target Tool Binding")]
@@ -211,9 +205,12 @@ public class ToolReturnSocket : MonoBehaviour
         var rb = tool.GetComponent<Rigidbody>();
         if (rb != null)
         {
+            if (!rb.isKinematic)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+            }
             rb.isKinematic = true;
-            rb.linearVelocity = Vector3.zero;
-            rb.angularVelocity = Vector3.zero;
             rb.position = snapPos;
             rb.rotation = snapRot;
         }

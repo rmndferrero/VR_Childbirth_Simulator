@@ -1,16 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-/// <summary>
-/// Controls the 9 scene-based 3D On-Skin Holographic Stroke Sliders during gameplay.
-/// - Keeps all 9 sliders sorted (1 to 9) in the Hierarchy under Perineal_Stroke_Sliders.
-/// - When NOT holding cotton in the handling forceps: All slider guides hide so the view is completely clean (applied Betadine puddles remain visible).
-/// - When holding soaked cotton in the handling forceps:
-///   1. Completed Strokes (i < currentActiveIndex): Visual guide disappears immediately upon stroke completion, replaced by the washable Betadine puddle on the skin!
-///   2. Remaining Candidate Strokes (Decision Stage, < 3 mistakes): Shown as subtle semi-transparent holographic blueprint (hollow concentric reticles with 100% transparent centers + delicate dashed line, no directional spoilers) so the student decides where to stroke.
-///   3. Active Wiping: Lights up in glowing cyan with progress beam and sparkle trail.
-///   4. 3-Mistake Remedial Hint: If the student fails 3 times on the active stroke, the correct stroke pulses/glows rhythmically in bright cyan.
-/// </summary>
+// Toggles the 9 on-skin stroke guide sliders based on forceps grip, completion state, and the 3-mistake hint.
 public class StrokeAreaVisualGuide : MonoBehaviour
 {
     [Header("Sliders Parent / Collection")]

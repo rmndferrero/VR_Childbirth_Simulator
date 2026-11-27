@@ -470,6 +470,77 @@ public static class ApplyClinicalFixesTool
         return true;
     }
 
+    [MenuItem("Tools/Rebuild SummaryScene Only")]
+    public static void RebuildSummarySceneOnly()
+    {
+        if (Application.isPlaying)
+        {
+            Debug.LogWarning("[ApplyClinicalFixesTool] Exit Play Mode before running Rebuild SummaryScene Only.");
+            return;
+        }
+
+        const string SummaryScenePath = "Assets/Scenes/SummaryScene.unity";
+        if (!File.Exists(SummaryScenePath))
+        {
+            Debug.LogWarning("[ApplyClinicalFixesTool] SummaryScene.unity not found.");
+            return;
+        }
+
+        TMP_FontAsset font = LoadPreferredTMPFont();
+        Scene summaryScene = EditorSceneManager.OpenScene(SummaryScenePath, OpenSceneMode.Single);
+        Transform summaryCanvas = null;
+        foreach (Transform tf in UnityEngine.Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (tf != null && tf.gameObject.scene == summaryScene && tf.gameObject.name == "SummaryCanvas")
+            {
+                summaryCanvas = tf;
+                break;
+            }
+        }
+
+        if (summaryCanvas == null)
+        {
+            Debug.LogWarning("[ApplyClinicalFixesTool] SummaryCanvas not found in SummaryScene.");
+            return;
+        }
+
+        RectTransform canvasRt = summaryCanvas.GetComponent<RectTransform>();
+        if (canvasRt != null)
+        {
+            canvasRt.sizeDelta = new Vector2(820f, 620f);
+            canvasRt.localScale = Vector3.one * 0.0019f;
+        }
+
+        var canvasScaler = summaryCanvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+        if (canvasScaler != null)
+        {
+            // Match MainScene DialogueCanvas sharpness (10 DPU instead of blurry default 1 DPU).
+            canvasScaler.dynamicPixelsPerUnit = 10f;
+            EditorUtility.SetDirty(canvasScaler);
+        }
+
+        for (int i = summaryCanvas.childCount - 1; i >= 0; i--)
+        {
+            Transform child = summaryCanvas.GetChild(i);
+            if (child != null && child.name == "SummaryScreen")
+            {
+                UnityEngine.Object.DestroyImmediate(child.gameObject);
+            }
+        }
+
+        GameObject newSummary = BuildSimulationUI.BuildSummaryScreen(summaryCanvas, font);
+        if (newSummary != null)
+        {
+            newSummary.SetActive(true);
+            EditorUtility.SetDirty(newSummary);
+        }
+
+        EditorSceneManager.MarkSceneDirty(summaryScene);
+        EditorSceneManager.SaveScene(summaryScene);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[ApplyClinicalFixesTool] SummaryScene finalized with 3-Page Non-Numeric VR Summary UI.");
+    }
+
     [MenuItem("Tools/Rebuild Beta Summary Screens Only")]
     public static void RebuildBetaSummaryScreensOnly()
     {
@@ -508,6 +579,13 @@ public static class ApplyClinicalFixesTool
                 {
                     canvasRt.sizeDelta = new Vector2(820f, 620f);
                     canvasRt.localScale = Vector3.one * 0.0019f;
+                }
+
+                var canvasScaler = summaryCanvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+                if (canvasScaler != null)
+                {
+                    canvasScaler.dynamicPixelsPerUnit = 10f;
+                    EditorUtility.SetDirty(canvasScaler);
                 }
 
                 for (int i = summaryCanvas.childCount - 1; i >= 0; i--)
