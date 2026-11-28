@@ -40,7 +40,17 @@ public class TablePrepSlot : MonoBehaviour
     public Vector3 ghostPlateSize = new Vector3(0.09f, 0.002f, 0.09f);
 
     private MeshRenderer plateRenderer;
+    private MaterialPropertyBlock hintPropBlock;
     private bool isHovered = false;
+    private bool isShowingHint = false;
+
+    public bool IsShowingHint => isShowingHint;
+
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private static readonly Color HintGoldColor = new Color(1.0f, 0.82f, 0.16f, 0.94f);
+    private static readonly Color HintAmberColor = new Color(1.0f, 0.58f, 0.08f, 0.74f);
 
     [Header("State")]
     public bool isFilled = false;
@@ -63,12 +73,13 @@ public class TablePrepSlot : MonoBehaviour
         HideGhost();
     }
 
-    public void SetHoverState(bool hovered, bool showCircle)
+    public void SetHoverState(bool hovered, bool showCircle, bool isHintTarget = false)
     {
         isHovered = hovered;
 
         if (isFilled || !showCircle)
         {
+            ClearHintVisuals();
             if (ghostPlateObject != null && ghostPlateObject.activeSelf)
                 ghostPlateObject.SetActive(false);
             return;
@@ -82,16 +93,63 @@ public class TablePrepSlot : MonoBehaviour
             plateRenderer = ghostPlateObject.GetComponent<MeshRenderer>();
         }
 
+        if (isHintTarget && plateRenderer != null)
+        {
+            isShowingHint = true;
+            if (activeCircleMat != null && plateRenderer.sharedMaterial != activeCircleMat)
+            {
+                plateRenderer.sharedMaterial = activeCircleMat;
+            }
+
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * 5.8f);
+            Color gold = Color.Lerp(HintAmberColor, HintGoldColor, wave);
+
+            if (hintPropBlock == null) hintPropBlock = new MaterialPropertyBlock();
+            plateRenderer.GetPropertyBlock(hintPropBlock);
+            hintPropBlock.SetColor(BaseColorId, gold);
+            hintPropBlock.SetColor(ColorId, gold);
+            hintPropBlock.SetColor(EmissionColorId, gold * Mathf.Lerp(0.8f, 1.5f, wave));
+            plateRenderer.SetPropertyBlock(hintPropBlock);
+
+            if (ghostPlateObject != null)
+            {
+                float scaleBoost = Mathf.Lerp(1.06f, 1.22f, wave);
+                ghostPlateObject.transform.localScale = new Vector3(
+                    ghostPlateSize.x * scaleBoost,
+                    ghostPlateSize.y,
+                    ghostPlateSize.z * scaleBoost);
+            }
+            return;
+        }
+
+        if (isShowingHint)
+        {
+            ClearHintVisuals();
+        }
+
         if (plateRenderer != null)
         {
             if (hovered && activeCircleMat != null)
             {
-                plateRenderer.material = activeCircleMat;
+                plateRenderer.sharedMaterial = activeCircleMat;
             }
             else if (!hovered && inactiveCircleMat != null)
             {
-                plateRenderer.material = inactiveCircleMat;
+                plateRenderer.sharedMaterial = inactiveCircleMat;
             }
+        }
+    }
+
+    private void ClearHintVisuals()
+    {
+        isShowingHint = false;
+        if (plateRenderer != null)
+        {
+            plateRenderer.SetPropertyBlock(null);
+        }
+        if (ghostPlateObject != null)
+        {
+            ghostPlateObject.transform.localScale = ghostPlateSize;
         }
     }
     public Vector3 GetTargetSnapPosition()
@@ -458,6 +516,7 @@ public class TablePrepSlot : MonoBehaviour
 
     public void HideGhost()
     {
+        ClearHintVisuals();
         if (ghostPlateObject != null)
         {
             ghostPlateObject.SetActive(false);
@@ -497,8 +556,9 @@ public class TablePrepSlot : MonoBehaviour
         isFilled = false;
         currentPlacedTool = null;
         isHovered = false;
+        ClearHintVisuals();
         if (plateRenderer != null && inactiveCircleMat != null)
-            plateRenderer.material = inactiveCircleMat;
+            plateRenderer.sharedMaterial = inactiveCircleMat;
         ShowGhost();
     }
 

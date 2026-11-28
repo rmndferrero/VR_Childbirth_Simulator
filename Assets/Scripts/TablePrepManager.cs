@@ -35,6 +35,16 @@ public class TablePrepManager : MonoBehaviour
     public bool isTablePrepCompleted = false;
     private int confirmAttemptCount = 0;
 
+    [Header("Progressive Remedial Hint")]
+    [Tooltip("Failed Confirm clicks before granting 1 Warm-Gold slot hint per failed confirmation.")]
+    public int failedConfirmsRequiredForHint = 2;
+    private int failedConfirmCount = 0;
+    private int availableHints = 0;
+
+    public int FailedConfirmCount => failedConfirmCount;
+    public int AvailableHints => availableHints;
+    public bool HasAvailableHint => availableHints > 0;
+
     [Header("Mayo Stand Sterile Field State")]
     [Tooltip("Must be true (Mayo Stand draped with sterile linen) before any surgical instrument can be placed.")]
     public bool isMayoDraped = false;
@@ -73,13 +83,14 @@ public class TablePrepManager : MonoBehaviour
         {
             foreach (var slot in slots)
             {
-                if (slot != null) slot.SetHoverState(false, false);
+                if (slot != null) slot.SetHoverState(false, false, false);
             }
             return;
         }
 
         TablePrepSlot bestSlot = null;
         float bestDist = SlotHoverRadius;
+        TablePrepSlot hintSlot = null;
 
         foreach (var tool in ToolItem.AllToolsInScene)
         {
@@ -94,6 +105,13 @@ public class TablePrepManager : MonoBehaviour
                         bestDist = d;
                         bestSlot = slot;
                     }
+
+                    // Style A progressive hint: highlight 1 matching unfilled slot in Warm Gold while holding a valid tool.
+                    // Decoy tools never pass CanAccept, so no slot highlights gold and the hint credit is preserved.
+                    if (availableHints > 0 && hintSlot == null && !slot.isFilled && slot.CanAccept(tool))
+                    {
+                        hintSlot = slot;
+                    }
                 }
             }
         }
@@ -102,7 +120,7 @@ public class TablePrepManager : MonoBehaviour
         {
             if (slot != null)
             {
-                slot.SetHoverState(slot == bestSlot, true);
+                slot.SetHoverState(slot == bestSlot, true, slot == hintSlot);
             }
         }
     }
@@ -129,6 +147,8 @@ public class TablePrepManager : MonoBehaviour
         isTablePrepActive = true;
         isTablePrepCompleted = false;
         confirmAttemptCount = 0;
+        failedConfirmCount = 0;
+        availableHints = 0;
 
         CacheSlots();
 
@@ -227,6 +247,16 @@ public class TablePrepManager : MonoBehaviour
         closestAvailableSlot.SnapCorrectTool(tool);
         PlaySound(correctSlotClip);
 
+        // Consume the 1-tool remedial hint credit once the student places a valid tool into its matching gold slot.
+        if (availableHints > 0 && closestAvailableSlot.CanAccept(tool))
+        {
+            availableHints = 0;
+            if (confirmationUI != null)
+            {
+                confirmationUI.ShowHintUsedFeedback();
+            }
+        }
+
         UpdateStatusUI();
         return true;
     }
@@ -308,6 +338,7 @@ public class TablePrepManager : MonoBehaviour
         // All slots matched.
         if (wrongSlots.Count == 0 && correctCount == slots.Count)
         {
+            availableHints = 0;
             PlaySound(allSlotsCompletedClip != null ? allSlotsCompletedClip : correctSlotClip);
             if (confirmationUI != null)
             {
@@ -355,6 +386,12 @@ public class TablePrepManager : MonoBehaviour
             string detailReason = $"Try {confirmAttemptCount}: {correctCount}/{slots.Count} in order — misplaced {misplacedList}";
             RecordMistake(detailReason);
 
+            failedConfirmCount++;
+            if (failedConfirmCount >= failedConfirmsRequiredForHint)
+            {
+                availableHints = 1;
+            }
+
             if (VRHeadsetVisualFeedback.Instance != null)
             {
                 VRHeadsetVisualFeedback.Instance.PlayFeedbackCuesOnly();
@@ -362,7 +399,7 @@ public class TablePrepManager : MonoBehaviour
 
             if (confirmationUI != null)
             {
-                confirmationUI.ShowWrongFeedback(wrongSlots.Count);
+                confirmationUI.ShowWrongFeedback(wrongSlots.Count, HasAvailableHint);
             }
 
             // Reset only the misplaced tools back to Table 1 so student can retry and perfect the order

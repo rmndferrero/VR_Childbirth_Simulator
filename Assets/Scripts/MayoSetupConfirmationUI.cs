@@ -102,18 +102,32 @@ public class MayoSetupConfirmationUI : MonoBehaviour
         }
     }
 
-    public void ShowWrongFeedback(int wrongCount)
+    public void ShowWrongFeedback(int wrongCount, bool hintActive = false)
     {
         if (feedbackBannerText != null)
         {
             string msg = wrongCount == 1
                 ? "<b>One instrument is wrong!</b> Resetting misplaced tool to Table 1..."
                 : $"<b>{wrongCount} instruments are wrong!</b> Resetting misplaced tools to Table 1...";
-            feedbackBannerText.text = $"<color=#EF4444>[X] {msg}</color>";
+            feedbackBannerText.text = hintActive
+                ? $"<color=#EF4444>[X] {msg}</color>\n<color=#FBBF24><b>Hint Ready (1 tool):</b> Pick up an instrument to highlight its slot in gold.</color>"
+                : $"<color=#EF4444>[X] {msg}</color>";
         }
         if (panelOutline != null)
         {
-            panelOutline.effectColor = wrongColor;
+            panelOutline.effectColor = hintActive ? warningColor : wrongColor;
+        }
+    }
+
+    public void ShowHintUsedFeedback()
+    {
+        if (feedbackBannerText != null)
+        {
+            feedbackBannerText.text = "<color=#94A3B8>Hint used — arrange the remaining instruments, then tap Confirm.</color>";
+        }
+        if (panelOutline != null)
+        {
+            panelOutline.effectColor = normalBorderColor;
         }
     }
 

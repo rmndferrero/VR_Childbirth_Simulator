@@ -176,18 +176,39 @@ public class TablePrepAndVignetteRegressionTests
         Assert.IsFalse(slots[3].isFilled);
         Assert.IsTrue(slots[4].isFilled);
         Assert.IsFalse(slots[5].isFilled);
+        Assert.IsFalse(manager.HasAvailableHint, "1st failed confirm must not grant a remedial hint yet.");
 
-        // Correct the 3 cleared slots and re-confirm.
+        // 2nd failed confirm (still wrong) unlocks exactly 1 Style A hint credit.
+        tDecoyScalpel.transform.position = slots[0].GetTargetSnapPosition();
+        tGauze.transform.position = slots[3].GetTargetSnapPosition();
+        tBasin.transform.position = slots[5].GetTargetSnapPosition();
+        Assert.IsTrue(manager.TryHandleToolRelease(tDecoyScalpel));
+        Assert.IsTrue(manager.TryHandleToolRelease(tGauze));
+        Assert.IsTrue(manager.TryHandleToolRelease(tBasin));
+        manager.ValidateAndConfirmSetup();
+        Assert.IsTrue(manager.HasAvailableHint, "2nd failed confirm must unlock 1 progressive hint credit.");
+        Assert.AreEqual(1, manager.AvailableHints);
+
+        // Placing a decoy tool must NOT spend the hint credit; picking it back up preserves it.
+        tDecoyScalpel.transform.position = slots[0].GetTargetSnapPosition();
+        Assert.IsTrue(manager.TryHandleToolRelease(tDecoyScalpel));
+        Assert.IsTrue(manager.HasAvailableHint, "Decoy placement must not waste the 1-tool hint credit.");
+        manager.NotifyToolPickedUp(tDecoyScalpel);
+
+        // Placing 1 valid tool into its matching slot consumes the 1-tool hint credit so remaining slots stay unhinted.
         tForceps.transform.position = slots[0].GetTargetSnapPosition();
+        Assert.IsTrue(manager.TryHandleToolRelease(tForceps));
+        Assert.IsFalse(manager.HasAvailableHint, "Placing the hinted valid tool must consume the 1-tool hint credit.");
+
+        // Correct the remaining 2 cleared slots and re-confirm.
         tBasin.transform.position = slots[3].GetTargetSnapPosition();
         tGauze.transform.position = slots[5].GetTargetSnapPosition();
-        Assert.IsTrue(manager.TryHandleToolRelease(tForceps));
         Assert.IsTrue(manager.TryHandleToolRelease(tBasin));
         Assert.IsTrue(manager.TryHandleToolRelease(tGauze));
 
         manager.ValidateAndConfirmSetup();
         Assert.IsTrue(EvaluationLogger.Instance.events.Exists(e =>
-            e.isCorrect && e.action == "Mayo table setup confirmed" && e.detail.Contains("Try 2: 6/6 tools completed")));
+            e.isCorrect && e.action == "Mayo table setup confirmed" && e.detail.Contains("Try 3: 6/6 tools completed")));
     }
 
     [Test]
