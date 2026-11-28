@@ -119,7 +119,7 @@ public class TablePrepAndVignetteRegressionTests
         var tGauze = CreateMockTool("Gauze_Pack", "Gauze_Pack", new Vector3(-1.5f, 0.8f, 0f), Quaternion.identity, Vector3.one);
         var tDecoyScalpel = CreateMockTool("Scalpel_01", "Scalpel_01", new Vector3(-1.6f, 0.8f, 0f), Quaternion.identity, Vector3.one);
 
-        var slots = new[]
+        var slots = new List<TablePrepSlot>
         {
             CreateSlot(root.transform, 1, "Slot_1", "Forceps", tForceps, new Vector3(0.0f, 0f, 0.0f), Quaternion.identity, Vector3.one),
             CreateSlot(root.transform, 2, "Slot_2", "Umbi_Clamp", tClamp, new Vector3(0.4f, 0f, 0.0f), Quaternion.identity, Vector3.one),
@@ -167,7 +167,9 @@ public class TablePrepAndVignetteRegressionTests
 
         var violations = EvaluationLogger.Instance.events.FindAll(e => !e.isCorrect);
         Assert.AreEqual(1, violations.Count, "Pressing Submit with wrong instruments must log Incorrect_Table_Slot.");
-        Assert.AreEqual(ClinicalViolationType.Incorrect_Table_Slot, violations[0].violationType);
+        Assert.AreEqual(ClinicalViolationType.Incorrect_Table_Slot.ToString(), violations[0].violationType);
+        Assert.IsTrue(violations[0].detail.Contains("Try 1: 3/6 in order"),
+            $"Expected hybrid attempt log detail, got: {violations[0].detail}");
         Assert.IsFalse(slots[0].isFilled);
         Assert.IsTrue(slots[1].isFilled);
         Assert.IsTrue(slots[2].isFilled);
@@ -184,7 +186,8 @@ public class TablePrepAndVignetteRegressionTests
         Assert.IsTrue(manager.TryHandleToolRelease(tGauze));
 
         manager.ValidateAndConfirmSetup();
-        Assert.IsTrue(EvaluationLogger.Instance.events.Exists(e => e.isCorrect && e.action == "Mayo table setup confirmed"));
+        Assert.IsTrue(EvaluationLogger.Instance.events.Exists(e =>
+            e.isCorrect && e.action == "Mayo table setup confirmed" && e.detail.Contains("Try 2: 6/6 tools completed")));
     }
 
     [Test]

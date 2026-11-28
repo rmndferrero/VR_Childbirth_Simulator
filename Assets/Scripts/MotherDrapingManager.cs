@@ -52,7 +52,7 @@ public class MotherDrapingManager : MonoBehaviour
     public event Action<int, DrapeSlot> OnDrapePlaced;
     public event Action OnAllDrapesCompleted;
 
-    private float lastMistakeWarningTime = 0f;
+    private float lastMistakeWarningTime = -99f;
     private GameObject cachedLinenTemplate = null;
 
     private void Awake()
@@ -476,7 +476,8 @@ public class MotherDrapingManager : MonoBehaviour
                     }
                 }
             }
-            Destroy(linenObj);
+            if (Application.isPlaying) Destroy(linenObj);
+            else DestroyImmediate(linenObj);
         }
 
         // Advance to next remaining target slot
@@ -525,7 +526,7 @@ public class MotherDrapingManager : MonoBehaviour
         var slot = drapeSlots[slotIndex];
         if (slot.isDraped) return;
 
-        if (Time.time - lastMistakeWarningTime > 1.25f)
+        if (!Application.isPlaying || Time.time - lastMistakeWarningTime > 1.25f)
         {
             lastMistakeWarningTime = Time.time;
 
@@ -539,15 +540,26 @@ public class MotherDrapingManager : MonoBehaviour
                 DrapingGuideUI.Instance.ShowMistakeFeedback("Out of order! Drape: 1. Under Buttocks -> 2. Abdomen -> Left or Right Leg (either order) -> Mayo Stand!");
             }
 
+            string detail = $"Target: {GetExpectedStepDescription()}, Placed: {slot.slotName}";
             if (VRDemoGameManager.Instance != null)
             {
-                VRDemoGameManager.Instance.RecordViolation(ClinicalViolationType.Out_Of_Order_Drape, $"Target: {GetExpectedStepDescription()}, Placed: {slot.slotName}");
+                VRDemoGameManager.Instance.RecordViolation(ClinicalViolationType.Out_Of_Order_Drape, detail);
                 VRDemoGameManager.Instance.ShowWarning("Out of order! Drape: 1. Under Buttocks -> 2. Abdomen -> Left or Right Leg (either order) -> Mayo Stand!");
+            }
+            else
+            {
+                EvaluationLogger.Instance.LogMatrixOnlyViolation(
+                    ClinicalViolationType.Out_Of_Order_Drape,
+                    "Out of order drape",
+                    detail);
             }
         }
 
-        if (slot.mistakeFlashCo != null) StopCoroutine(slot.mistakeFlashCo);
-        slot.mistakeFlashCo = StartCoroutine(MistakeFlashRoutine(slot));
+        if (Application.isPlaying)
+        {
+            if (slot.mistakeFlashCo != null) StopCoroutine(slot.mistakeFlashCo);
+            slot.mistakeFlashCo = StartCoroutine(MistakeFlashRoutine(slot));
+        }
     }
 
     private IEnumerator MistakeFlashRoutine(DrapeSlot slot)
@@ -665,6 +677,7 @@ public class MotherDrapingManager : MonoBehaviour
         if (!anyMissing) return;
 
         Transform adjustedRoot = FindAdjustedDrapesRoot();
+        bool resolvedAnyFromAdjustedRoot = false;
         for (int i = 0; i < limit; i++)
         {
             if (drapeSlots[i] == null || drapeSlots[i].final3DModelPrefabOrObject != null) continue;
@@ -672,7 +685,34 @@ public class MotherDrapingManager : MonoBehaviour
             if (resolved != null)
             {
                 drapeSlots[i].final3DModelPrefabOrObject = resolved;
+                if (adjustedRoot != null && resolved.transform.IsChildOf(adjustedRoot))
+                {
+                    resolvedAnyFromAdjustedRoot = true;
+                }
             }
+        }
+
+        if (resolvedAnyFromAdjustedRoot && adjustedRoot != null && !adjustedRoot.gameObject.activeSelf)
+        {
+            for (int c = 0; c < adjustedRoot.childCount; c++)
+            {
+                Transform child = adjustedRoot.GetChild(c);
+                bool keepActive = false;
+                for (int s = 0; s < drapeSlots.Count; s++)
+                {
+                    var slot = drapeSlots[s];
+                    if (slot != null && slot.isDraped && slot.final3DModelPrefabOrObject == child.gameObject)
+                    {
+                        keepActive = true;
+                        break;
+                    }
+                }
+                if (!keepActive)
+                {
+                    child.gameObject.SetActive(false);
+                }
+            }
+            adjustedRoot.gameObject.SetActive(true);
         }
     }
 

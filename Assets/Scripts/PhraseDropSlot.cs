@@ -109,7 +109,13 @@ public class PhraseDropSlot : MonoBehaviour, IDropHandler, IPointerClickHandler
 
     public void ClearSlot()
     {
+        var prevChip = currentSlottedChip;
         currentSlottedChip = null;
+        if (prevChip != null && prevChip.currentSlot == this)
+        {
+            prevChip.currentSlot = null;
+            prevChip.ReturnToPool();
+        }
         UpdateVisualState();
         OnChipRemoved?.Invoke(this);
     }

@@ -30,13 +30,13 @@ public class ToolItem : MonoBehaviour
 
     // Table 1 home position + scale
     private Vector3 homePos;
-    private Quaternion homeRot;
+    private Quaternion homeRot = Quaternion.identity;
     private Vector3 homeScale;
     private Transform initialParent;
 
     // Table 2 locked position
     private Vector3 table2Pos;
-    private Quaternion table2Rot;
+    private Quaternion table2Rot = Quaternion.identity;
 
     // State
     private bool isLockedOnTable2 = false;
@@ -48,6 +48,7 @@ public class ToolItem : MonoBehaviour
     // Static registry to prevent tools from colliding with / bumping each other or player
     private static HashSet<ToolItem> allToolsInScene = new HashSet<ToolItem>();
     public static IEnumerable<ToolItem> AllToolsInScene => allToolsInScene;
+    public void UnregisterFromSceneList() => allToolsInScene.Remove(this);
     private Collider[] myColliders;
 
     private void Awake()
@@ -890,10 +891,14 @@ public class ToolItem : MonoBehaviour
             transform.SetParent(initialParent, true);
         }
 
-        if (homePos != Vector3.zero || homeRot != Quaternion.identity)
+        Quaternion safeHomeRot = (homeRot.x == 0f && homeRot.y == 0f && homeRot.z == 0f && homeRot.w == 0f)
+            ? Quaternion.identity
+            : homeRot;
+
+        if (homePos != Vector3.zero || safeHomeRot != Quaternion.identity)
         {
             transform.position = homePos;
-            transform.rotation = homeRot;
+            transform.rotation = safeHomeRot;
         }
 
         if (homeScale.sqrMagnitude > 0.000001f)
@@ -904,7 +909,7 @@ public class ToolItem : MonoBehaviour
         if (rb != null)
         {
             rb.position = homePos;
-            rb.rotation = homeRot;
+            rb.rotation = safeHomeRot;
             rb.isKinematic = true; // Lock kinematic resting on Table 1
         }
 

@@ -469,6 +469,17 @@ public class ForcepsController : MonoBehaviour
         if (grabInteractable != null && cottonSocket != null && cottonSocket.interactionManager != null)
         {
             cottonSocket.socketActive = true;
+            if (!Application.isPlaying)
+            {
+                const System.Reflection.BindingFlags editFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                grabInteractable.interactionManager = cottonSocket.interactionManager;
+                typeof(XRBaseInteractor).GetMethod("Awake", editFlags)?.Invoke(cottonSocket, null);
+                typeof(XRGrabInteractable).GetMethod("Awake", editFlags)?.Invoke(grabInteractable, null);
+                if (!cottonSocket.interactionManager.IsRegistered((IXRInteractor)cottonSocket))
+                    cottonSocket.interactionManager.RegisterInteractor((IXRInteractor)cottonSocket);
+                if (!cottonSocket.interactionManager.IsRegistered((IXRInteractable)grabInteractable))
+                    cottonSocket.interactionManager.RegisterInteractable((IXRInteractable)grabInteractable);
+            }
             cottonSocket.interactionManager.SelectEnter((IXRSelectInteractor)cottonSocket, (IXRSelectInteractable)grabInteractable);
         }
 

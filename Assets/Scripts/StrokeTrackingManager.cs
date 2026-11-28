@@ -472,6 +472,16 @@ public class StrokeTrackingManager : MonoBehaviour
             return;
         }
 
+        // If a brand-new unused cotton ball touches an in-progress zone, reset the prior cotton's unfinished attempt.
+        if (hasActiveEntry
+            && activeAttemptZoneIndex == touchedZoneIndex
+            && activeSwipeCotton != null
+            && cotton != activeSwipeCotton
+            && !cotton.isUsed)
+        {
+            ResetActiveDragStateAndNotify(activeAttemptZoneIndex);
+        }
+
         GetZoneEndpoints(touchedZoneIndex, out Vector3 startPoint, out Vector3 endPoint);
         Vector3 strokeVec = endPoint - startPoint;
         float lenSq = strokeVec.sqrMagnitude;

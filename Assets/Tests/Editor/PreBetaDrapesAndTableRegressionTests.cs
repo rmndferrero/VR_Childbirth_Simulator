@@ -158,7 +158,7 @@ public class PreBetaDrapesAndTableRegressionTests
     {
         EvaluationLogger.Instance.ResetSession();
         var mgr = CreateMotherDrapingFixture(out var whitePlates, out var adjustedChildren, out _, out _, false);
-        var ui = CreateGuideUIFixture(out var titleText, out _, out var dotImages, out var dotTexts);
+        var ui = CreateGuideUIFixture(out var titleText, out var instructionText, out var dotImages, out var dotTexts);
 
         var linen = Track(new GameObject("DryLinen"));
         mgr.BeginDrapingPhase();
@@ -191,8 +191,8 @@ public class PreBetaDrapesAndTableRegressionTests
         Assert.AreEqual(ui.activeColor, dotImages[3].color);
         Assert.AreEqual("3/4", dotTexts[2].text);
         Assert.AreEqual("3/4", dotTexts[3].text);
-        Assert.IsTrue(titleText.text.IndexOf("Left or Right", StringComparison.OrdinalIgnoreCase) >= 0,
-            $"Expected flexible prompt, got: {titleText.text}");
+        Assert.IsTrue(instructionText.text.IndexOf("Left or Right", StringComparison.OrdinalIgnoreCase) >= 0,
+            $"Expected flexible prompt, got: {instructionText.text}");
 
         // Mayo Stand cannot finish while both legs remain un-draped
         Assert.IsFalse(mgr.TryPlaceDrape(4, linen));
@@ -404,8 +404,11 @@ public class PreBetaDrapesAndTableRegressionTests
         // Capture expected poses before absorption destroys/disables runtime duplicates
         Vector3 expectedForcepsPos = forcepsDup.transform.position;
         Quaternion expectedForcepsRot = forcepsDup.transform.rotation;
+        float expectedScalpelY = scalpelDup.transform.position.y;
         Quaternion expectedScalpelRot = scalpelDup.transform.rotation;
+        float expectedTongsY = tongsDup.transform.position.y;
         Quaternion expectedTongsRot = tongsDup.transform.rotation;
+        float expectedCuretteY = curetteDup.transform.position.y;
         Quaternion expectedCuretteRot = curetteDup.transform.rotation;
 
         manager.AbsorbTable2ReferenceDuplicatesIfPresent();
@@ -433,15 +436,15 @@ public class PreBetaDrapesAndTableRegressionTests
             Assert.IsTrue(s.HasPerToolReference("Curette_01"));
 
             s.GetTargetSnapPose(tScalpel, out Vector3 sPos, out Quaternion sRot);
-            Assert.Less(Mathf.Abs(sPos.y - scalpelDup.transform.position.y), 0.001f);
+            Assert.Less(Mathf.Abs(sPos.y - expectedScalpelY), 0.001f);
             Assert.Less(Quaternion.Angle(expectedScalpelRot, sRot), 0.1f, $"Scalpel rotation mismatch in {s.name}");
 
             s.GetTargetSnapPose(tTongs, out Vector3 tPos, out Quaternion tRot);
-            Assert.Less(Mathf.Abs(tPos.y - tongsDup.transform.position.y), 0.001f);
+            Assert.Less(Mathf.Abs(tPos.y - expectedTongsY), 0.001f);
             Assert.Less(Quaternion.Angle(expectedTongsRot, tRot), 0.1f, $"Tongs rotation mismatch in {s.name}");
 
             s.GetTargetSnapPose(tCurette, out Vector3 cPos, out Quaternion cRot);
-            Assert.Less(Mathf.Abs(cPos.y - curetteDup.transform.position.y), 0.001f);
+            Assert.Less(Mathf.Abs(cPos.y - expectedCuretteY), 0.001f);
             Assert.Less(Quaternion.Angle(expectedCuretteRot, cRot), 0.1f, $"Curette rotation mismatch in {s.name}");
         }
 

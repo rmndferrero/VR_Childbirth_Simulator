@@ -130,6 +130,11 @@ public class VRHeadsetVisualFeedback : MonoBehaviour
 
     private void HandleEvaluationEventLogged(EvaluationEvent e)
     {
+        if (this == null || !isActiveAndEnabled)
+        {
+            EvaluationLogger.Instance.OnEventLogged -= HandleEvaluationEventLogged;
+            return;
+        }
         if (e == null || e.isCorrect) return;
         // Step 1 dialogue outcome is shown strictly via statement card color (Green/Orange/Red), not HMD flash
         if (e.violationType == nameof(ClinicalViolationType.Suboptimal_Dialogue)
@@ -309,6 +314,7 @@ public class VRHeadsetVisualFeedback : MonoBehaviour
     /// </summary>
     public void FlashRedVignette(float duration = 1.15f)
     {
+        if (this == null) return;
         if (vignetteCoroutine != null && Time.unscaledTime - lastVignetteFlashTime < VignetteMinRetriggerInterval)
         {
             return;
@@ -317,6 +323,7 @@ public class VRHeadsetVisualFeedback : MonoBehaviour
         lastVignetteFlashTime = Time.unscaledTime;
         EnsureVignetteOverlayExists();
         UpdateVignetteOverlayTransform();
+        if (!Application.isPlaying) return;
         if (vignetteCoroutine != null) StopCoroutine(vignetteCoroutine);
         vignetteCoroutine = StartCoroutine(RedVignetteRoutine(Mathf.Max(0.85f, duration)));
     }
@@ -349,7 +356,7 @@ public class VRHeadsetVisualFeedback : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < inDuration)
         {
-            float dt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.02f;
+            float dt = (Application.isPlaying && Time.unscaledDeltaTime > 0.0001f) ? Time.unscaledDeltaTime : 0.02f;
             elapsed += dt;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / inDuration));
             ApplyVignetteIntensity(Mathf.Lerp(startIntensity, 1f, t));
@@ -360,7 +367,7 @@ public class VRHeadsetVisualFeedback : MonoBehaviour
         float holdElapsed = 0f;
         while (holdElapsed < holdDuration)
         {
-            float dt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.02f;
+            float dt = (Application.isPlaying && Time.unscaledDeltaTime > 0.0001f) ? Time.unscaledDeltaTime : 0.02f;
             holdElapsed += dt;
             yield return null;
         }
@@ -368,7 +375,7 @@ public class VRHeadsetVisualFeedback : MonoBehaviour
         elapsed = 0f;
         while (elapsed < outDuration)
         {
-            float dt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.02f;
+            float dt = (Application.isPlaying && Time.unscaledDeltaTime > 0.0001f) ? Time.unscaledDeltaTime : 0.02f;
             elapsed += dt;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / outDuration));
             ApplyVignetteIntensity(Mathf.Lerp(1f, 0f, t));

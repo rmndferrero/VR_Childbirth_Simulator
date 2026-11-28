@@ -323,7 +323,14 @@ public class TablePrepManager : MonoBehaviour
                 }
             }
 
-            StartCoroutine(WaitAndCompleteRoutine(2.5f));
+            if (Application.isPlaying)
+            {
+                StartCoroutine(WaitAndCompleteRoutine(2.5f));
+            }
+            else
+            {
+                CompleteTablePrep();
+            }
         }
         // Misplaced instruments found.
         else
@@ -527,6 +534,7 @@ public class TablePrepManager : MonoBehaviour
                 }
             }
 
+            refTool.UnregisterFromSceneList();
             refTool.gameObject.SetActive(false);
             if (Application.isPlaying)
             {

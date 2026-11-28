@@ -148,6 +148,7 @@ public class PerinealAndDialogueIntegrationTests
         c.isSoaked = true;
         c.isUsed = false;
         c.currentHolder = role;
+        CottonState.activeCottons.Add(c);
         return c;
     }
 
@@ -169,6 +170,7 @@ public class PerinealAndDialogueIntegrationTests
             Assert.AreEqual(canvas.transform, chips[0].transform.parent);
 
             chips[0].gameObject.SetActive(false);
+            typeof(DraggablePhraseChip).GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(chips[0], null);
             Assert.IsFalse(chips[0].IsDragging);
             Assert.IsTrue(chips[0].ChipCanvasGroup.blocksRaycasts);
             Assert.AreEqual(bank, chips[0].transform.parent);
@@ -409,13 +411,21 @@ public class PerinealAndDialogueIntegrationTests
         Assert.IsFalse(slot1.CanAccept(tongs), "Wrong forceps instrument must never pass slot CanAccept.");
         Assert.IsFalse(slot1.CanAccept(linenTool), "Linen cloth must be blocked from instrument slots.");
 
-        // Releasing a wrong tool inside Slot 1 radius should reject without snapping.
-        Vector3 wrongPosBefore = tongs.transform.position;
-        bool snappedWrong = prepManager.TryHandleToolRelease(tongs);
-        Assert.IsFalse(snappedWrong, "Wrong instrument inside Slot 1 trigger must not snap.");
+        // Linen cloth is always rejected on release even inside slot radius.
+        linenTool.transform.position = slot1Go.transform.position;
+        Assert.IsFalse(prepManager.TryHandleToolRelease(linenTool), "Linen cloth must never snap into instrument slots.");
+        Assert.IsFalse(slot1.isFilled);
+
+        // Blind slotting: releasing a surgical instrument snaps neutrally without spoiling validity until Confirm,
+        // while CanAccept still reports false and re-grabbing clears the slot immediately.
+        bool snappedBlind = prepManager.TryHandleToolRelease(tongs);
+        Assert.IsTrue(snappedBlind, "Blind slotting should accept surgical instruments neutrally until Confirm.");
+        Assert.IsTrue(slot1.isFilled);
+        Assert.AreEqual(tongs, slot1.currentPlacedTool);
+        Assert.IsFalse(slot1.CanAccept(slot1.currentPlacedTool), "Wrong instrument must still fail CanAccept upon Confirm.");
+        prepManager.NotifyToolPickedUp(tongs);
         Assert.IsFalse(slot1.isFilled);
         Assert.IsNull(slot1.currentPlacedTool);
-        Assert.Less(Vector3.Distance(tongs.transform.position, wrongPosBefore), 0.001f);
 
         // Release correct Kidney Basin inside Slot 4 -> must match inactive customSnapPoint (1) pose exactly
         bool snappedCorrect = prepManager.TryHandleToolRelease(kidney);
@@ -606,14 +616,30 @@ public class PerinealAndDialogueIntegrationTests
         var cottonGrab = cottonGo.GetComponent<XRGrabInteractable>();
         cottonGrab.interactionManager = xrManager;
 
-        var gamepad = InputSystem.AddDevice<Gamepad>("TestForcepsGamepad");
-        var primaryAction = new InputAction("TestPrimaryButton", InputActionType.Button, "<Gamepad>/buttonSouth");
+        object inputManager = typeof(InputSystem).GetField("s_Manager", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+        PropertyInfo runInEditModeProp = inputManager?.GetType().GetProperty("runPlayerUpdatesInEditMode", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        bool prevRunInEditMode = runInEditModeProp != null && (bool)runInEditModeProp.GetValue(inputManager);
+        runInEditModeProp?.SetValue(inputManager, true);
+
+        var keyboard = InputSystem.AddDevice<Keyboard>("TestForcepsKeyboard");
+        var inputAsset = Track(ScriptableObject.CreateInstance<InputActionAsset>());
+        var actionMap = inputAsset.AddActionMap("TestForcepsMap");
+        var primaryAction = actionMap.AddAction("TestPrimaryButton", InputActionType.Button, "<Keyboard>/space");
+        actionMap.devices = new InputDevice[] { keyboard };
         var primaryActionRef = Track(InputActionReference.Create(primaryAction));
         forceps.rightPrimaryButton = primaryActionRef;
+        actionMap.Enable();
         primaryAction.Enable();
 
         try
         {
+            const BindingFlags xriFlags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            typeof(XRBaseInteractor).GetMethod("Awake", xriFlags)?.Invoke(cottonSocket, null);
+            typeof(XRGrabInteractable).GetMethod("Awake", xriFlags)?.Invoke(cottonGrab, null);
+            if (!xrManager.IsRegistered((IXRInteractor)cottonSocket))
+                xrManager.RegisterInteractor((IXRInteractor)cottonSocket);
+            if (!xrManager.IsRegistered((IXRInteractable)cottonGrab))
+                xrManager.RegisterInteractable((IXRInteractable)cottonGrab);
             xrManager.SelectEnter((IXRSelectInteractor)cottonSocket, (IXRSelectInteractable)cottonGrab);
             Assert.IsTrue(forceps.HasCotton, "Precondition: cotton must initially be socketed in Pickup Forceps.");
 
@@ -622,7 +648,7 @@ public class PerinealAndDialogueIntegrationTests
             Assert.IsNotNull(updateMethod);
 
             // While primary button is held, Pickup Forceps retains clamped cotton (matching Handling Forceps).
-            InputSystem.QueueStateEvent(gamepad, new GamepadState().WithButton(GamepadButton.South, true));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
             InputSystem.Update();
             Assert.IsTrue(primaryAction.IsPressed());
 
@@ -631,7 +657,7 @@ public class PerinealAndDialogueIntegrationTests
             Assert.IsTrue(cottonSocket.socketActive);
 
             // Upon releasing primary button, Pickup Forceps drops the cotton ball and deactivates socket.
-            InputSystem.QueueStateEvent(gamepad, new GamepadState().WithButton(GamepadButton.South, false));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             InputSystem.Update();
             Assert.IsFalse(primaryAction.IsPressed());
 
@@ -643,11 +669,12 @@ public class PerinealAndDialogueIntegrationTests
         finally
         {
             primaryAction.Disable();
-            primaryAction.Dispose();
-            if (gamepad != null && gamepad.added)
+            actionMap.Disable();
+            if (keyboard != null && keyboard.added)
             {
-                InputSystem.RemoveDevice(gamepad);
+                InputSystem.RemoveDevice(keyboard);
             }
+            runInEditModeProp?.SetValue(inputManager, prevRunInEditMode);
         }
     }
 
@@ -745,42 +772,48 @@ public class PerinealAndDialogueIntegrationTests
 
         controller.OpenSummaryScreen();
 
-        // 1. Header Tools Dropped pill & Persistent CI Disclaimer
-        Assert.IsTrue(controller.betaToolsDroppedPillText.text.Contains("Tools Dropped - 1"));
-        Assert.IsTrue(controller.betaToolsDroppedPillText.text.Contains("Pitcher"));
+        // 1. Page 1 Header (SESSION OVERVIEW, no Tools Dropped counter pill) & Persistent CI Disclaimer
+        Assert.AreEqual("SESSION OVERVIEW", controller.betaHeaderTitleText.text);
+        Assert.IsNull(controller.betaToolsDroppedPillBg, "Tools Dropped counter pill must remain removed from Page 1.");
         Assert.IsNotNull(controller.disclaimerText);
         Assert.IsTrue(controller.disclaimerText.gameObject.activeSelf);
         Assert.IsTrue(controller.disclaimerText.text.Contains("Clinical Instructor"));
 
-        // 2. Section 1: Patient Briefing (Ethics-safe Optimal / Suboptimal / Needs CI Review + Built Sentence + Profile)
-        Assert.AreEqual("Optimal", controller.betaDialogueTierPillText.text);
+        // 2. Section 1: Patient Briefing (purely factual Built Sentence, no tier pill or Profile feedback on Page 1)
+        Assert.IsNull(controller.betaDialogueTierPillBg, "Page 1 Card 1 must not show rating pills.");
         Assert.IsTrue(controller.betaDialogueSentenceText.text.Contains("Hello, I am Nurse Elena."));
-        Assert.IsTrue(controller.betaDialogueFeedbackText.text.Contains("Profile:"));
+        Assert.IsFalse(controller.betaDialogueFeedbackText.text.Contains("Profile:"), "Page 1 must not show communication feedback text.");
 
-        // Verify Suboptimal and Needs CI Review ethics-safe tier mapping + Page 2 bars + Page 3 CRITICAL chip
+        // Verify Suboptimal and Needs CI Review ethics-safe tier mapping on Pages 2 & 3 + CRITICAL chips
         var midDebrief = CommunicationDebriefData.CreateFromEvaluation(73.8f, 64.3f, 69.5f, 69.2f, intro, ident, explain, new[] { intro, ident, explain }, 5);
         typeof(VRDemoGameManager).GetProperty("LastDebrief", BindingFlags.Static | BindingFlags.Public)?.GetSetMethod(true)?.Invoke(null, new object[] { midDebrief });
         controller.OpenSummaryScreen();
-        Assert.AreEqual("Suboptimal", controller.betaDialogueTierPillText.text);
         Assert.AreEqual("Adequate", controller.betaP2ProfLabelText.text);
         Assert.AreEqual("Developing", controller.betaP2EmpLabelText.text);
         Assert.IsTrue(controller.betaP2ArchetypeHeaderText.text.Contains("Clinically Direct, Lower Bedside Empathy"));
+        Assert.AreEqual("Suboptimal", controller.betaP3PillarPillTexts[3].text);
 
         var badDebrief = CommunicationDebriefData.CreateFromEvaluation(30f, 30f, 30f, 30f, intro, ident, explain, new[] { intro, ident, explain }, 10);
         typeof(VRDemoGameManager).GetProperty("LastDebrief", BindingFlags.Static | BindingFlags.Public)?.GetSetMethod(true)?.Invoke(null, new object[] { badDebrief });
         controller.OpenSummaryScreen();
-        Assert.AreEqual("Needs CI Review", controller.betaDialogueTierPillText.text);
-        Assert.IsTrue(controller.betaP3OverallCriticalChip.activeSelf, "Inadequate communication (< 50) must flag CRITICAL on Page 3.");
+        Assert.AreEqual("Needs CI Review", controller.betaP3PillarPillTexts[3].text);
+        Assert.IsTrue(controller.betaP3OverallCriticalChip.activeSelf, "Incomplete communication (< 50) must flag CRITICAL on Page 3.");
         Assert.IsTrue(controller.betaP3PillarCriticalChips[3].activeSelf, "Communication pillar card must display CRITICAL chip.");
 
-        // 3. Section 2: Perineal Cleaning (Single Cotton Dropped - N count + specific faulted stroke)
-        Assert.AreEqual("Cotton Dropped - 3", controller.betaCottonPillText.text);
+        // 3. Section 2: Perineal Cleaning (no Cotton Dropped pill; scrollable factual catches including grouped cotton drops)
+        Assert.IsNull(controller.betaCottonPillBg, "Cotton Dropped counter pill must remain removed from Page 1.");
+        Assert.IsNotNull(controller.betaPerinealBodyText.GetComponentInParent<ScrollRect>(), "Card 2 body must be scrollable.");
         Assert.IsTrue(controller.betaPerinealBodyText.text.Contains("Stroked Left Inner Thigh first"));
         Assert.IsTrue(controller.betaPerinealBodyText.text.Contains("left thigh/leg"));
+        Assert.IsTrue(controller.betaPerinealBodyText.text.Contains("Cotton ball dropped outside waste basin"));
+        Assert.IsTrue(controller.betaPerinealBodyText.text.Contains("(3x)"));
 
-        // 4. Section 3: Draping & Table Prep (Combined catches)
+        // 4. Section 3: Draping & Table Prep (no status pill; scrollable factual catches including tool drop & slot info)
+        Assert.IsNull(controller.betaDrapingTablePillBg, "Page 1 Card 3 must not show status pills.");
+        Assert.IsNotNull(controller.betaDrapingTableBodyText.GetComponentInParent<ScrollRect>(), "Card 3 body must be scrollable.");
         Assert.IsTrue(controller.betaDrapingTableBodyText.text.Contains("Left Leg Drape"));
         Assert.IsTrue(controller.betaDrapingTableBodyText.text.Contains("Slot 1: placed Curette instead of Forceps"));
+        Assert.IsTrue(controller.betaDrapingTableBodyText.text.Contains("Instrument dropped on floor: Pitcher"));
 
         // 5. 3-Page Navigation & Footer (Back hidden on Page 1, Next hidden on Page 3, Save Report scrapped, Disclaimer always on)
         Assert.AreEqual(0, controller.BetaCurrentPageIndex);
@@ -793,6 +826,7 @@ public class PerinealAndDialogueIntegrationTests
 
         controller.NextPage();
         Assert.AreEqual(1, controller.BetaCurrentPageIndex);
+        Assert.AreEqual("COMMUNICATION PROFILE", controller.betaHeaderTitleText.text);
         Assert.IsTrue(controller.betaPage2Communication.activeSelf);
         Assert.IsTrue(controller.buttonBack.gameObject.activeSelf);
         Assert.IsTrue(controller.buttonNext.gameObject.activeSelf);
@@ -800,16 +834,18 @@ public class PerinealAndDialogueIntegrationTests
 
         controller.NextPage();
         Assert.AreEqual(2, controller.BetaCurrentPageIndex);
+        Assert.AreEqual("SESSION PROFILE", controller.betaHeaderTitleText.text);
         Assert.IsTrue(controller.betaPage3Competency.activeSelf);
         Assert.IsTrue(controller.buttonBack.gameObject.activeSelf);
         Assert.IsFalse(controller.buttonNext.gameObject.activeSelf);
         Assert.IsTrue(controller.disclaimerText.gameObject.activeSelf);
-        Assert.IsTrue(controller.betaP3TakeawayText.text.Contains("Key Clinical Takeaway:"));
+        Assert.IsTrue(controller.betaP3TakeawayText.text.Contains("Key Takeaway:"));
 
-        // Zero numeric grade artifacts on Page 2 & Page 3 (no /100, no pts, no "Perfect"/"Mid"/"Bad")
+        // Zero numeric grade or clinical competency artifacts on Page 2 & Page 3
+        Assert.IsFalse(controller.betaHeaderTitleText.text.Contains("COMPETENCY"));
         Assert.IsFalse(controller.betaP3TakeawayText.text.Contains("/100"));
+        Assert.IsFalse(controller.betaP3TakeawayText.text.Contains("well-prepared"));
         Assert.IsFalse(controller.betaP2DebriefBodyText.text.Contains("%"));
-        Assert.IsFalse(controller.betaDialogueTierPillText.text == "Bad");
         for (int p = 0; p < 4; p++)
         {
             Assert.IsNotNull(controller.betaP3PillarFeedbackTexts[p]);
@@ -825,7 +861,7 @@ public class PerinealAndDialogueIntegrationTests
         Assert.IsTrue(controller.buttonMainMenu.gameObject.activeSelf);
         Assert.IsTrue(controller.buttonExit.gameObject.activeSelf);
 
-        // 6. Verify legacy hierarchy upgrades cleanly at runtime to 3 pages and 19 cotton drops never spam lines
+        // 6. Verify legacy hierarchy upgrades cleanly at runtime to scrollable 3 pages and 19 cotton drops group into 1 line
         record.affectedCottonBallCount = 19;
         var legacyRoot = Track(new GameObject("LegacySummaryScreen", typeof(RectTransform), typeof(Image), typeof(SummaryScreenController)));
         legacyRoot.transform.SetParent(canvasGo.transform, false);
@@ -840,9 +876,10 @@ public class PerinealAndDialogueIntegrationTests
         Assert.IsNotNull(legacyCtrl.betaPage1Overview);
         Assert.IsNotNull(legacyCtrl.betaPage2Communication);
         Assert.IsNotNull(legacyCtrl.betaPage3Competency);
-        Assert.AreEqual("Cotton Dropped - 19", legacyCtrl.betaCottonPillText.text);
-        Assert.IsFalse(legacyCtrl.betaPerinealBodyText.text.Contains("Cotton ball dropped outside waste basin"),
-            "Cotton drops must only show in the Cotton Dropped - N badge, never as repeated bullet lines.");
+        Assert.IsNotNull(legacyCtrl.betaPerinealBodyText.GetComponentInParent<ScrollRect>());
+        Assert.IsTrue(legacyCtrl.betaPerinealBodyText.text.Contains("Cotton ball dropped outside waste basin"));
+        Assert.IsTrue(legacyCtrl.betaPerinealBodyText.text.Contains("(19x)"),
+            "Repeated cotton drops must collapse into a single grouped bullet with (19x) count.");
     }
 
     [Test]
