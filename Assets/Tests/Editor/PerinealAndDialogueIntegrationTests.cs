@@ -788,10 +788,16 @@ public class PerinealAndDialogueIntegrationTests
         var midDebrief = CommunicationDebriefData.CreateFromEvaluation(73.8f, 64.3f, 69.5f, 69.2f, intro, ident, explain, new[] { intro, ident, explain }, 5);
         typeof(VRDemoGameManager).GetProperty("LastDebrief", BindingFlags.Static | BindingFlags.Public)?.GetSetMethod(true)?.Invoke(null, new object[] { midDebrief });
         controller.OpenSummaryScreen();
-        Assert.AreEqual("Adequate", controller.betaP2ProfLabelText.text);
-        Assert.AreEqual("Developing", controller.betaP2EmpLabelText.text);
+        Assert.AreEqual("Suboptimal", controller.betaP2ProfLabelText.text);
+        Assert.AreEqual("Needs Practice", controller.betaP2EmpLabelText.text);
         Assert.IsTrue(controller.betaP2ArchetypeHeaderText.text.Contains("Clinically Direct, Lower Bedside Empathy"));
         Assert.AreEqual("Suboptimal", controller.betaP3PillarPillTexts[3].text);
+
+        var needsPracticeDebrief = CommunicationDebriefData.CreateFromEvaluation(66.3f, 53.0f, 55.1f, 58.1f, intro, ident, explain, new[] { intro, ident, explain }, 5);
+        typeof(VRDemoGameManager).GetProperty("LastDebrief", BindingFlags.Static | BindingFlags.Public)?.GetSetMethod(true)?.Invoke(null, new object[] { needsPracticeDebrief });
+        controller.OpenSummaryScreen();
+        Assert.AreEqual("Needs Practice", controller.betaP3PillarPillTexts[3].text);
+        Assert.IsFalse(controller.betaP3PillarCriticalChips[3].activeSelf);
 
         var badDebrief = CommunicationDebriefData.CreateFromEvaluation(30f, 30f, 30f, 30f, intro, ident, explain, new[] { intro, ident, explain }, 10);
         typeof(VRDemoGameManager).GetProperty("LastDebrief", BindingFlags.Static | BindingFlags.Public)?.GetSetMethod(true)?.Invoke(null, new object[] { badDebrief });

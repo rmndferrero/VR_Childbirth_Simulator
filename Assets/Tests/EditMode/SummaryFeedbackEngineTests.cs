@@ -89,9 +89,16 @@ public class SummaryFeedbackEngineTests
                         Assert.AreEqual(CommunicationArchetype.IncompleteConsentCritical, res.archetype);
                         Assert.IsTrue(res.isCritical);
                     }
-                    else
+                    else if (comp >= 65f)
                     {
                         Assert.AreEqual(CompetencyLevel.Suboptimal, res.level);
+                        Assert.AreEqual(3, res.overallSegments);
+                        Assert.IsFalse(res.isCritical);
+                    }
+                    else
+                    {
+                        Assert.AreEqual(CompetencyLevel.NeedsPractice, res.level);
+                        Assert.AreEqual(2, res.overallSegments);
                         Assert.IsFalse(res.isCritical);
                     }
 

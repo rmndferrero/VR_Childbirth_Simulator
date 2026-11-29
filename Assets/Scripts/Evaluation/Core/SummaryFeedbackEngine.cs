@@ -39,9 +39,9 @@ public class CommunicationFeedbackResult
     public CriterionBarLevel empathyLevel = CriterionBarLevel.Strong;
     public CriterionBarLevel clarityLevel = CriterionBarLevel.Strong;
 
-    public string professionalismLabel = "Strong";
-    public string empathyLabel = "Strong";
-    public string clarityLabel = "Strong";
+    public string professionalismLabel = "Optimal";
+    public string empathyLabel = "Optimal";
+    public string clarityLabel = "Optimal";
 
     public List<string> nextRunFocusTips = new List<string>();
 }
@@ -116,10 +116,10 @@ public static class SummaryFeedbackEngine
     {
         switch (level)
         {
-            case CriterionBarLevel.Strong: return "Strong";
-            case CriterionBarLevel.Adequate: return "Adequate";
-            case CriterionBarLevel.Developing: return "Developing";
-            default: return "Needs Review";
+            case CriterionBarLevel.Strong: return "Optimal";
+            case CriterionBarLevel.Adequate: return "Suboptimal";
+            case CriterionBarLevel.Developing: return "Needs Practice";
+            default: return "Needs CI Review";
         }
     }
 
@@ -207,7 +207,7 @@ public static class SummaryFeedbackEngine
         }
         else if ((p - e) >= DirectnessOverEmpathyMargin)
         {
-            result.level = CompetencyLevel.Suboptimal;
+            result.level = comp >= 65f ? CompetencyLevel.Suboptimal : CompetencyLevel.NeedsPractice;
             result.overallSegments = comp >= 65f ? 3 : 2;
             result.isCritical = false;
             result.archetype = CommunicationArchetype.ClinicallyDirectLowerEmpathy;
@@ -220,7 +220,7 @@ public static class SummaryFeedbackEngine
         }
         else if (!hasAbruptGreeting && ((e - p) >= EmpathyOverProtocolMargin || (e - c) >= EmpathyOverClarityMargin))
         {
-            result.level = CompetencyLevel.Suboptimal;
+            result.level = comp >= 65f ? CompetencyLevel.Suboptimal : CompetencyLevel.NeedsPractice;
             result.overallSegments = comp >= 65f ? 3 : 2;
             result.isCritical = false;
             result.archetype = CommunicationArchetype.WarmIncompleteProtocolOrClarity;
@@ -233,7 +233,7 @@ public static class SummaryFeedbackEngine
         }
         else
         {
-            result.level = CompetencyLevel.Suboptimal;
+            result.level = comp >= 65f ? CompetencyLevel.Suboptimal : CompetencyLevel.NeedsPractice;
             result.overallSegments = comp >= 65f ? 3 : 2;
             result.isCritical = false;
             result.archetype = CommunicationArchetype.AcceptableToneIncompletePrep;

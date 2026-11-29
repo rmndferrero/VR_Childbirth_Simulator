@@ -275,10 +275,15 @@ public static class DecisionMatrixEvaluator
             level = CompetencyLevel.Optimal;
             segments = 4;
         }
-        else if (score >= config.commSuboptimalThreshold)
+        else if (score >= config.commAdequateThreshold)
         {
             level = CompetencyLevel.Suboptimal;
-            segments = score >= config.commAdequateThreshold ? 3 : 2;
+            segments = 3;
+        }
+        else if (score >= config.commSuboptimalThreshold)
+        {
+            level = CompetencyLevel.NeedsPractice;
+            segments = 2;
         }
         else
         {

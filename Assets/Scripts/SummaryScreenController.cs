@@ -981,7 +981,7 @@ public class SummaryScreenController : MonoBehaviour
 
         Image[] segs = CreateSegmentedBar(row.transform, "Meter", 0.290f, 0.14f, 0.775f, 0.86f, sprite);
 
-        levelText = CreateBetaTMP(row.transform, "LevelAnchor", "Strong", 9.6f, FontStyles.Bold, TextAlignmentOptions.MidlineRight, ColGreenBright, font);
+        levelText = CreateBetaTMP(row.transform, "LevelAnchor", "Optimal", 9.6f, FontStyles.Bold, TextAlignmentOptions.MidlineRight, ColGreenBright, font);
         SetBetaAnchors(levelText.rectTransform, 0.790f, 0f, 1f, 1f);
         levelText.enableAutoSizing = true;
         levelText.fontSizeMin = 7.8f;

@@ -544,20 +544,6 @@ public class VRDemoGameManager : MonoBehaviour
         }
         EvaluationReportExporter.Populate(currentRecord, scoringRubric, communicationDebrief);
 
-        string jsonData = JsonUtility.ToJson(currentRecord, true);
-        string filePath = Path.Combine(Application.persistentDataPath, $"SimulationRecord_{DateTime.Now:yyyyMMdd_HHmmss}.json");
-
-        try
-        {
-            File.WriteAllText(filePath, jsonData);
-            Debug.Log($"[Storage] Simulation session record saved to: {filePath}");
-        }
-        catch (Exception ex)
-        {
-            Debug.LogError($"[Storage] Failed to save record: {ex.Message}");
-        }
-
-        if (askBeforeSaving) EvaluationReportExporter.SetPending(currentRecord, scoringRubric);
-        else EvaluationReportExporter.SaveSession(currentRecord, scoringRubric);
+        // Session data stays strictly in memory for the Summary Scene debrief; no session files are exported to disk.
     }
 }
