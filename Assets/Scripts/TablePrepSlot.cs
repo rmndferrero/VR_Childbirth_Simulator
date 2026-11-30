@@ -426,6 +426,10 @@ public class TablePrepSlot : MonoBehaviour
             case "thumbforcep":
             case "thumbforceps":
                 return "thumb_forceps";
+            case "bandagescissor":
+            case "bandagescissors":
+            case "bandagescissors01":
+                return "bandage_scissors";
             default:
                 return compact;
         }

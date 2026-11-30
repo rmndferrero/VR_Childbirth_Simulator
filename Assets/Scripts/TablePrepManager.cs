@@ -546,7 +546,16 @@ public class TablePrepManager : MonoBehaviour
             string key = TablePrepSlot.CanonicalizeToolKey(refTool.toolID);
             if (string.IsNullOrEmpty(key)) key = TablePrepSlot.CanonicalizeToolKey(refTool.gameObject.name);
 
-            if (key == "artery_forceps")
+            TablePrepSlot ownerSlot = refTool.GetComponentInParent<TablePrepSlot>();
+            if (ownerSlot != null && (key == "bandage_scissors" || key == "scalpel" || key == "thumb_forceps"))
+            {
+                Transform slotRoot = ownerSlot.snapTransform != null ? ownerSlot.snapTransform : ownerSlot.transform;
+                Vector3 localPosOffset = slotRoot.InverseTransformDirection(refTool.transform.position - slotRoot.position);
+                Vector3 localEuler = (Quaternion.Inverse(slotRoot.rotation) * refTool.transform.rotation).eulerAngles;
+                string idToStore = !string.IsNullOrEmpty(refTool.toolID) ? refTool.toolID : refTool.gameObject.name;
+                ownerSlot.SetPerToolReference(idToStore, localPosOffset, localEuler, true);
+            }
+            else if (key == "artery_forceps")
             {
                 TablePrepSlot slot1 = slots.Find(s => s != null && (s.slotNumber == 1 || TablePrepSlot.CanonicalizeToolKey(s.assignedToolID) == "artery_forceps"));
                 if (slot1 != null)
